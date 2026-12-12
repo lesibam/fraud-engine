@@ -8,8 +8,7 @@ import java.util.Objects;
 public record RuleContext(
         Transaction transaction,
         RuleParameters parameters,
-        CustomerHistory history
-) {
+        CustomerHistory history) {
     public RuleContext {
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(parameters, "parameters");

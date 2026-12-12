@@ -49,15 +49,16 @@ public final class SpendingSpikeRule implements FraudRule {
             return new RuleOutcome.NotFired(ID, version());
         }
 
+        String amountString = ctx.transaction().amount().amount().toPlainString();
         return new RuleOutcome.Fired(
                 ID, version(), Severity.HIGH, 30,
                 "Amount %s %s exceeds %s times the median of %s %s."
-                        .formatted(ctx.transaction().amount().amount().toPlainString(),
+                        .formatted(amountString,
                                 ctx.transaction().amount().currency(),
                                 multiplier.toPlainString(),
                                 medianMoney.amount().toPlainString(), medianMoney.currency()),
                 Map.of(
-                        "amount", ctx.transaction().amount().amount().toPlainString(),
+                        "amount", amountString,
                         "median_amount", medianMoney.amount().toPlainString(),
                         "multiplier", multiplier.toPlainString(),
                         "threshold_amount", threshold.amount().toPlainString(),

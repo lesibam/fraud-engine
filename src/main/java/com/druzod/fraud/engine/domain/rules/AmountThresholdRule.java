@@ -77,9 +77,9 @@ public final class AmountThresholdRule implements FraudRule {
             try {
                 return new BigDecimal(s);
             } catch (NumberFormatException e) {
-                throw new RuleEvaluationException("threshold value is not numeric: " + s, e);
+                throw new RuleEvaluationException("threshold value is not numeric: %s".formatted(s), e);
             }
         }
-        throw new RuleEvaluationException("threshold value has unexpected type: " + value.getClass().getName());
+        throw new RuleEvaluationException("threshold value has unexpected type: %s".formatted(value.getClass().getName()));
     }
 }
