@@ -218,4 +218,47 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!--
+          Rancher Desktop on macOS: the Docker socket lives at ~/.rd/docker.sock, which
+          Testcontainers' default strategies do not find (/var/run/docker.sock is absent),
+          and Ryuk's socket mount fails under Rancher's VM. When that socket exists,
+          inject DOCKER_HOST + ryuk-disabled into the Surefire/Failsafe forks so plain
+          `./mvnw verify` / `mvn clean install` works with no manual env vars.
+          Inactive everywhere else (CI, Docker Desktop, Linux).
+        -->
+        <profile>
+            <id>rancher-desktop-macos</id>
+            <activation>
+                <file>
+                    <exists>${user.home}/.rd/docker.sock</exists>
+                </file>
+            </activation>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <environmentVariables>
+                                <DOCKER_HOST>unix://${user.home}/.rd/docker.sock</DOCKER_HOST>
+                                <TESTCONTAINERS_RYUK_DISABLED>true</TESTCONTAINERS_RYUK_DISABLED>
+                            </environmentVariables>
+                        </configuration>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-failsafe-plugin</artifactId>
+                        <configuration>
+                            <environmentVariables>
+                                <DOCKER_HOST>unix://${user.home}/.rd/docker.sock</DOCKER_HOST>
+                                <TESTCONTAINERS_RYUK_DISABLED>true</TESTCONTAINERS_RYUK_DISABLED>
+                            </environmentVariables>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

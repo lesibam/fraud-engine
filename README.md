@@ -119,8 +119,13 @@ Local equivalents:
 ```
 
 Troubleshooting: integration/E2E/performance jobs need Docker (Testcontainers /
-Compose) — on Rancher Desktop hosts set
-`DOCKER_HOST=unix:///Users/mac/.rd/docker.sock TESTCONTAINERS_RYUK_DISABLED=true`.
+Compose). On macOS with Rancher Desktop, plain `./mvnw verify` / `mvn clean install`
+just works: the `rancher-desktop-macos` Maven profile (auto-activated when
+`~/.rd/docker.sock` exists, see `pom.xml`) injects `DOCKER_HOST` and
+`TESTCONTAINERS_RYUK_DISABLED=true` into the test JVMs — Testcontainers otherwise
+fails with "Could not find a valid Docker environment" because it probes
+`/var/run/docker.sock`, which Rancher Desktop doesn't create. Setting those env
+vars manually also works and takes precedence in spirit (same values).
 If port 5432 is taken locally, use `POSTGRES_PORT=15432` for Compose and
 `DB_URL=jdbc:postgresql://localhost:15432/fraud` for the app. E2E startup
 failures upload `app.log` as an artefact. Artefacts: test reports and JaCoCo
