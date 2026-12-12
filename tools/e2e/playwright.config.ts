@@ -8,9 +8,9 @@ import { defineConfig } from '@playwright/test';
  *   mvn -q -DskipTests package && java -jar target/fraud-engine-1.0.0-SNAPSHOT.jar
  *     --spring.profiles.active=local
  * If nothing is listening on BASE_URL, Playwright will try to boot the packaged
- * jar itself (webServer below) — set POSTGRES_PORT if Postgres is not on 5432.
+ * jar itself (webServer below) — set POSTGRES_PORT if Postgres is not on 15432.
  */
-const baseURL = process.env.E2E_BASE_URL || 'http://localhost:8080';
+const baseURL = process.env.E2E_BASE_URL || 'http://localhost:10080';
 
 export default defineConfig({
   testDir: './tests',
@@ -35,7 +35,7 @@ export default defineConfig({
     env: {
       DB_URL:
         process.env.DB_URL ||
-        `jdbc:postgresql://localhost:${process.env.POSTGRES_PORT || '5432'}/fraud`,
+        `jdbc:postgresql://localhost:${process.env.POSTGRES_PORT || '15432'}/fraud`,
     },
   },
 });

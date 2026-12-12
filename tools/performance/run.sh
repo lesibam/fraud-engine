@@ -3,7 +3,7 @@
 # Usage:
 #   ./run.sh evaluations.js [smoke|load|stress]
 #   ./run.sh flags-read.js  [smoke|load]
-# Env: BASE_URL (default http://localhost:8080 native, http://host.docker.internal:8080 in Docker), SCENARIO
+# Env: BASE_URL (default http://localhost:10080 native, http://host.docker.internal:10080 in Docker), SCENARIO
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -17,7 +17,7 @@ else
   echo "k6 not on PATH — using grafana/k6 docker image" >&2
   exec docker run --rm \
     -v "$PWD":/work -w /work \
-    -e BASE_URL="${BASE_URL:-http://host.docker.internal:8080}" \
+    -e BASE_URL="${BASE_URL:-http://host.docker.internal:10080}" \
     -e SCENARIO="$SCENARIO" \
     grafana/k6 run "$SCRIPT"
 fi

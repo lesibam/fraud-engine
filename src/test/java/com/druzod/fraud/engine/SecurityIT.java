@@ -33,8 +33,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * Full boot against Testcontainers; JwtDecoder is mocked so no Keycloak is needed.
  */
 @SpringBootTest(properties = {
-        "spring.security.oauth2.resourceserver.jwt.issuer-uri=http://localhost:9/realms/test",
-        "spring.security.oauth2.resourceserver.jwt.jwk-set-uri=http://localhost:9/jwks",
+        "spring.security.oauth2.resourceserver.jwt.issuer-uri=http://localhost:19099/realms/test",
+        "spring.security.oauth2.resourceserver.jwt.jwk-set-uri=http://localhost:19099/jwks",
         "fraud.engine.registry.poll-interval=PT5M"
 })
 @AutoConfigureMockMvc

@@ -23,13 +23,13 @@ CP=$(cat /tmp/cp.txt)
 # 2. Compile and run
 javac -cp "$CP" MockProducerMain.java
 java -cp ".:$CP" MockProducerMain \
-  --bootstrap=localhost:9092 --rate=10 --duration-seconds=60 --customers=50
+  --bootstrap=localhost:19092 --rate=10 --duration-seconds=60 --customers=50
 ```
 
 Or simply use the bundled script, which does steps 1–2:
 
 ```bash
-./run.sh --bootstrap=localhost:9092 --rate=20 --duration-seconds=30
+./run.sh --bootstrap=localhost:19092 --rate=20 --duration-seconds=30
 ```
 
 Config: `--bootstrap`, `--topic`, `--rate` (events/s, approx), `--duration-seconds`

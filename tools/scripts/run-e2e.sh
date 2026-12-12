@@ -20,8 +20,8 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$ROOT_DIR"
 
-BASE_URL="${BASE_URL:-http://localhost:8080}"
-POSTGRES_PORT="${POSTGRES_PORT:-5432}"
+BASE_URL="${BASE_URL:-http://localhost:10080}"
+POSTGRES_PORT="${POSTGRES_PORT:-15432}"
 APP_PROFILE="${APP_PROFILE:-local}"
 APP_WAIT_SECONDS="${APP_WAIT_SECONDS:-120}"
 KAFKA_WAIT_SECONDS="${KAFKA_WAIT_SECONDS:-45}"
@@ -51,8 +51,8 @@ Options:
   --help           Show this help
 
 Environment:
-  BASE_URL            App base URL        (default http://localhost:8080)
-  POSTGRES_PORT       Host Postgres port  (default 5432; use 15432 if 5432 is taken)
+  BASE_URL            App base URL        (default http://localhost:10080)
+  POSTGRES_PORT       Host Postgres port  (default 15432; set another e.g. 15433 if taken)
   APP_PROFILE         Spring profile      (default local)
   APP_WAIT_SECONDS    Health-wait budget  (default 120)
   KAFKA_WAIT_SECONDS  Kafka flag-wait     (default 45)
@@ -122,7 +122,7 @@ log "prerequisites OK (java $(java -version 2>&1 | head -1))"
 log "ensuring Postgres (host port $POSTGRES_PORT) + Kafka are up (compose.yaml)..."
 if ! POSTGRES_PORT="$POSTGRES_PORT" docker compose up -d --wait postgres kafka kafka-init >"$TMP/compose.log" 2>&1; then
   cat "$TMP/compose.log" >&2 || true
-  die "docker compose failed to start postgres/kafka (check ports $POSTGRES_PORT/9092 are free, or set POSTGRES_PORT)"
+  die "docker compose failed to start postgres/kafka (check ports $POSTGRES_PORT/19092 are free, or set POSTGRES_PORT)"
 fi
 log "infrastructure healthy"
 
@@ -226,7 +226,7 @@ if [ "$SKIP_KAFKA" -eq 0 ]; then
   for _ in 1 2; do
     printf '%s:%s\n' "$KAFKA_CUSTOMER" "$EVENT_JSON" | \
       POSTGRES_PORT="$POSTGRES_PORT" docker compose exec -T kafka \
-        /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 \
+        /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:19092 \
         --topic fraud.transactions.categorized.v1 \
         --property parse.key=true --property key.separator=: >/dev/null 2>&1 \
       || die "failed to produce test event to Kafka (is the kafka container running?)"

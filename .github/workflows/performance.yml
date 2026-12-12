@@ -70,7 +70,7 @@ jobs:
             echo "base_url=$URL" >> "$GITHUB_OUTPUT"
             echo "mode=external" >> "$GITHUB_OUTPUT"
           else
-            echo "base_url=http://localhost:8080" >> "$GITHUB_OUTPUT"
+            echo "base_url=http://localhost:10080" >> "$GITHUB_OUTPUT"
             echo "mode=local (app started on this runner)" >> "$GITHUB_OUTPUT"
           fi
           echo "script=${{ inputs.script }} scenario=${{ inputs.scenario }} target=${{ inputs.target }}"
@@ -95,7 +95,7 @@ jobs:
             --spring.profiles.active=local > app.log 2>&1 &
           echo $! > app.pid
           for i in $(seq 1 60); do
-            if curl -sf http://localhost:8080/actuator/health >/dev/null; then
+            if curl -sf http://localhost:10080/actuator/health >/dev/null; then
               echo "backend healthy after ${i} attempt(s)"; exit 0;
             fi
             sleep 3

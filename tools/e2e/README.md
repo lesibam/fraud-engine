@@ -8,12 +8,12 @@ mock server.
 
 ```bash
 # 1. Stack
-docker compose up -d --wait        # add POSTGRES_PORT=15432 if 5432 is taken
+docker compose up -d --wait        # ports default into 10000-19999; override e.g. POSTGRES_PORT=15433 if taken
 
 # 2. App (from repo root)
 mvn -q -DskipTests package
 java -jar target/fraud-engine-1.0.0-SNAPSHOT.jar --spring.profiles.active=local
-#    with POSTGRES_PORT=15432 above: DB_URL=jdbc:postgresql://localhost:15432/fraud java -jar ...
+#    (app defaults DB_URL to localhost:$POSTGRES_PORT/fraud, matching Compose)
 
 # 3. Test deps + browser (once)
 cd tools/e2e
@@ -29,9 +29,9 @@ started it manually). `POSTGRES_PORT`/`DB_URL` env vars feed that auto-boot.
 
 ```bash
 cd tools/e2e
-npm test               # headless, against http://localhost:8080
+npm test               # headless, against http://localhost:10080
 npm run test:headed    # watch it drive a real browser
-E2E_BASE_URL=http://localhost:8080 npm test
+E2E_BASE_URL=http://localhost:10080 npm test
 npx playwright test tests/operator-ui.spec.ts   # single file
 ```
 
@@ -51,5 +51,5 @@ Suite runs serially (`workers: 1`) because rule toggles are global.
 
 ## Config
 
-`E2E_BASE_URL` (default `http://localhost:8080`), `POSTGRES_PORT` / `DB_URL`
+`E2E_BASE_URL` (default `http://localhost:10080`), `POSTGRES_PORT` / `DB_URL`
 (only for auto-boot), `CI` (switches the reporter).

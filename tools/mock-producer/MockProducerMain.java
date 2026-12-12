@@ -19,7 +19,7 @@ import java.util.UUID;
  *
  * <p>Usage (see README.md in this directory for the classpath recipe):
  * <pre>
- *   java MockProducerMain [--bootstrap=host:9092] [--topic=...] [--rate=10]
+ *   java MockProducerMain [--bootstrap=host:19092] [--topic=...] [--rate=10]
  *                         [--duration-seconds=60] [--customers=50] [--seed=42]
  *                         [--patterns=true]
  * </pre>
@@ -74,7 +74,7 @@ public final class MockProducerMain {
 
     static Properties parseArgs(String[] args) {
         var props = new Properties();
-        props.setProperty("bootstrap", env("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092"));
+        props.setProperty("bootstrap", env("KAFKA_BOOTSTRAP_SERVERS", "localhost:19092"));
         props.setProperty("topic", env("MOCK_TOPIC", "fraud.transactions.categorized.v1"));
         props.setProperty("rate", env("MOCK_RATE", "10"));
         props.setProperty("duration-seconds", env("MOCK_DURATION_SECONDS", "0"));
