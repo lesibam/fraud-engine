@@ -55,6 +55,13 @@ management:
   metrics:
     tags:
       application: fraud-engine
+    distribution:
+      # Percentiles for the engine timer so the guide's p99 < 50ms NFR is
+      # measurable from /actuator/prometheus (fraud_evaluation_duration).
+      percentiles-histogram:
+        fraud.evaluation.duration: true
+      percentiles:
+        fraud.evaluation.duration: 0.95, 0.99
 
 fraud:
   engine:

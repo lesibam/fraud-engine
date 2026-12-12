@@ -180,7 +180,9 @@ wrong JDK (`JAVA_HOME` must point at 25). Exit code 0 = all checks passed.
 ## Mock producer
 
 `tools/mock-producer/` generates realistic events (including injected velocity-burst,
-impossible-travel and structuring patterns). See its README.
+impossible-travel and structuring patterns). See its README. The same patterns are also
+available in-app via the `mock-producer` profile (rate/customers via
+`fraud.mock-producer.*`): `--spring.profiles.active=local,mock-producer`.
 
 ## Design records
 

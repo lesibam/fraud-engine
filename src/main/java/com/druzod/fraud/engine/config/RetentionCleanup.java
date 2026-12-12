@@ -8,8 +8,10 @@ import org.springframework.stereotype.Component;
 
 /**
  * Nightly retention (ADR 0003): prunes {@code processed_event} rows older than 7 days —
- * the idempotency ledger only needs to cover the Kafka retention window. Runs daily
- * (first run 60s after startup). Partitioning of the large tables is documented, not implemented.
+ * the idempotency ledger only needs to cover the Kafka retention window — and published
+ * {@code flag_outbox} rows older than 7 days (unpublished rows are never pruned; the relay
+ * still needs them). Runs daily (first run 60s after startup). Partitioning of the large
+ * tables is documented, not implemented.
  */
 @Component
 public class RetentionCleanup {
@@ -28,6 +30,13 @@ public class RetentionCleanup {
             int deleted = jdbc.update("DELETE FROM processed_event WHERE processed_at < now() - interval '7 days'");
             if (deleted > 0) {
                 log.info("retention cleanup deleted {} processed_event rows older than 7 days", deleted);
+            }
+            int pruned = jdbc.update("""
+                    DELETE FROM flag_outbox
+                    WHERE published_at IS NOT NULL AND published_at < now() - interval '7 days'
+                    """);
+            if (pruned > 0) {
+                log.info("retention cleanup deleted {} published flag_outbox rows older than 7 days", pruned);
             }
         } catch (RuntimeException e) {
             log.warn("retention cleanup failed: {}", e.toString());

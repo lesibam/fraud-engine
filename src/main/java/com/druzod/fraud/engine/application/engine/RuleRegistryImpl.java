@@ -25,6 +25,8 @@ public final class RuleRegistryImpl implements RuleRegistry {
     private final EvaluationMetricsPort metrics;
 
     private volatile Snapshot snapshot;
+    private volatile List<RuleId> definitionsWithoutBeans = List.of();
+    private volatile List<RuleId> beansWithoutDefinitions = List.of();
 
     public RuleRegistryImpl(RuleDefinitionPort definitionsPort, List<FraudRule> ruleBeans,
                             EvaluationMetricsPort metrics) {
@@ -44,6 +46,16 @@ public final class RuleRegistryImpl implements RuleRegistry {
     }
 
     @Override
+    public java.util.List<com.druzod.fraud.engine.domain.rule.RuleId> definitionsWithoutBeans() {
+        return definitionsWithoutBeans;
+    }
+
+    @Override
+    public java.util.List<com.druzod.fraud.engine.domain.rule.RuleId> beansWithoutDefinitions() {
+        return beansWithoutDefinitions;
+    }
+
+    @Override
     public synchronized void reload() {
         List<RuleDefinition> all = definitionsPort.loadAll();
         List<RuleDefinition> kept = new ArrayList<>();
@@ -59,6 +71,17 @@ public final class RuleRegistryImpl implements RuleRegistry {
             }
         }
         // Beans with no definition are disabled by default (not in snapshot maps).
+        this.definitionsWithoutBeans = all.stream()
+                .map(RuleDefinition::ruleId)
+                .filter(id -> !beansById.containsKey(id))
+                .sorted(java.util.Comparator.comparing(RuleId::value))
+                .toList();
+        var definedIds = new java.util.HashSet<RuleId>();
+        all.forEach(d -> definedIds.add(d.ruleId()));
+        this.beansWithoutDefinitions = beansById.keySet().stream()
+                .filter(id -> !definedIds.contains(id))
+                .sorted(java.util.Comparator.comparing(RuleId::value))
+                .toList();
         var version = RulesetVersion.from(kept.stream().filter(RuleDefinition::enabled).toList());
         this.snapshot = new Snapshot(enabled, kept, version);
         metrics.rulesetVersion(version.value());

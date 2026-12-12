@@ -17,6 +17,10 @@ public class RegistryPoller {
 
     private final RuleRegistry registry;
 
+    // Last mismatch sets seen, so warnings fire on change only (not every poll).
+    private java.util.List<com.druzod.fraud.engine.domain.rule.RuleId> lastMissingBeans = java.util.List.of();
+    private java.util.List<com.druzod.fraud.engine.domain.rule.RuleId> lastMissingDefinitions = java.util.List.of();
+
     public RegistryPoller(RuleRegistry registry) {
         this.registry = registry;
     }
@@ -30,8 +34,28 @@ public class RegistryPoller {
             if (!before.equals(after)) {
                 log.info("rule registry reloaded: ruleset {} -> {}", before.value(), after.value());
             }
+            warnOnMismatchChanges();
         } catch (RuntimeException e) {
             log.warn("scheduled rule registry reload failed: {}", e.toString());
+        }
+    }
+
+    private void warnOnMismatchChanges() {
+        var missingBeans = registry.definitionsWithoutBeans();
+        if (!missingBeans.equals(lastMissingBeans)) {
+            if (!missingBeans.isEmpty()) {
+                log.warn("rule definitions without a matching FraudRule bean (skipped in evaluation): {}",
+                        missingBeans);
+            }
+            lastMissingBeans = java.util.List.copyOf(missingBeans);
+        }
+        var missingDefinitions = registry.beansWithoutDefinitions();
+        if (!missingDefinitions.equals(lastMissingDefinitions)) {
+            if (!missingDefinitions.isEmpty()) {
+                log.warn("FraudRule beans without a rule_definition row (disabled by default): {}",
+                        missingDefinitions);
+            }
+            lastMissingDefinitions = java.util.List.copyOf(missingDefinitions);
         }
     }
 }

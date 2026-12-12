@@ -54,7 +54,10 @@ import java.util.List;
  * domain classes instantiated as beans (see ADR 0005).
  */
 @Configuration
-@EnableConfigurationProperties(FraudEngineProperties.class)
+@EnableConfigurationProperties({
+        FraudEngineProperties.class,
+        com.druzod.fraud.engine.config.properties.MockProducerProperties.class
+})
 public class RuleEngineConfig {
 
     private static final Logger log = LoggerFactory.getLogger(RuleEngineConfig.class);
