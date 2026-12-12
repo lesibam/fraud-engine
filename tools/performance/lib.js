@@ -1,7 +1,7 @@
 // Shared helpers for fraud-engine k6 performance tests.
 // Imported by evaluations.js / flags-read.js (relative import, k6 ES modules).
 
-export const BASE_URL = __ENV.BASE_URL || 'http://localhost:10080';
+export const BASE_URL = __ENV.BASE_URL || 'http://localhost:11080';
 
 export function scenarioOptions(name, stagesByScenario) {
   const stages = stagesByScenario[__ENV.SCENARIO || 'smoke'];

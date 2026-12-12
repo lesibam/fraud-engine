@@ -68,7 +68,7 @@ jobs:
       - name: Wait until backend is healthy (bounded, fails loudly)
         run: |
           for i in $(seq 1 60); do
-            if curl -sf http://localhost:10080/actuator/health >/dev/null; then
+            if curl -sf http://localhost:11080/actuator/health >/dev/null; then
               echo "backend healthy after ${i} attempt(s)"; exit 0;
             fi
             sleep 3
@@ -105,7 +105,7 @@ jobs:
       - name: Run Playwright tests
         working-directory: tools/e2e
         env:
-          E2E_BASE_URL: http://localhost:10080
+          E2E_BASE_URL: http://localhost:11080
         run: npx playwright test --browser="$BROWSER"
 
       - name: Upload Playwright report and traces/screenshots

@@ -13,11 +13,11 @@ Prerequisite: JDK 25 and Docker.
 export JAVA_HOME=$(brew --prefix openjdk@25)/libexec/openjdk.jdk/Contents/Home   # macOS/Homebrew
 docker compose up -d --wait          # Postgres 17 + Kafka 4 (KRaft) + Kafka UI on :10089
 mvn spring-boot:run -Dspring-boot.run.profiles=local
-curl localhost:10080/actuator/health  # {"status":"UP",...}
+curl localhost:11080/actuator/health  # {"status":"UP",...}
 ```
 
-Open `http://localhost:10080/` for the operator UI (live flags, rule toggles, test a transaction).
-All host ports default into the 10000–19999 range (app 10080, Postgres 15432, Kafka 19092,
+Open `http://localhost:11080/` for the operator UI (live flags, rule toggles, test a transaction).
+All host ports default into the 10000–19999 range (app 11080, Postgres 15432, Kafka 19092,
 Kafka UI 10089, Keycloak 18180). Remap Postgres with e.g. `POSTGRES_PORT=15433 docker compose up -d --wait`
 (the app picks the same port up via `POSTGRES_PORT` in its datasource URL).
 
@@ -142,7 +142,7 @@ pipelines above.
 ```bash
 tools/scripts/run-e2e.sh                      # infra + app + smoke, then stops the app it started
 tools/scripts/run-e2e.sh --build              # force a Maven rebuild first
-tools/scripts/run-e2e.sh --keep-running       # leave the app up afterwards (UI on :10080)
+tools/scripts/run-e2e.sh --keep-running       # leave the app up afterwards (UI on :11080)
 tools/scripts/run-e2e.sh --down               # also tear down Compose volumes at the end
 tools/scripts/run-e2e.sh --skip-kafka         # skip the Kafka produce/idempotency check
 ```
@@ -159,7 +159,7 @@ tools/scripts/run-e2e.sh --skip-kafka         # skip the Kafka produce/idempoten
 3. **Build** — uses the existing `target/fraud-engine-1.0.0-SNAPSHOT.jar`; pass
    `--build` to repackage with `./mvnw -DskipTests package` first.
 4. **App startup** — if something already answers `GET /actuator/health` on
-   `BASE_URL` (default `http://localhost:10080`), it's reused and *never stopped*
+   `BASE_URL` (default `http://localhost:11080`), it's reused and *never stopped*
    by the script. Otherwise the jar is started (`--spring.profiles.active=local`,
    default) with logs going to `$APP_LOG` (default `$TMPDIR/fraud-engine-app.log`)
    and the script polls the health endpoint with a bounded budget
@@ -178,7 +178,7 @@ tools/scripts/run-e2e.sh --skip-kafka         # skip the Kafka produce/idempoten
 
 Env vars: `BASE_URL`, `POSTGRES_PORT`, `DB_URL` (overrides the derived JDBC URL),
 `APP_PROFILE`, `APP_WAIT_SECONDS`, `KAFKA_WAIT_SECONDS` (default 45), `APP_LOG`.
-Typical problems it surfaces clearly: port 15432/10080 already bound by something
+Typical problems it surfaces clearly: port 15432/11080 already bound by something
 else (set `POSTGRES_PORT`, or stop/reuse on `BASE_URL`), Docker daemon down,
 wrong JDK (`JAVA_HOME` must point at 25). Exit code 0 = all checks passed.
 

@@ -29,9 +29,9 @@ started it manually). `POSTGRES_PORT`/`DB_URL` env vars feed that auto-boot.
 
 ```bash
 cd tools/e2e
-npm test               # headless, against http://localhost:10080
+npm test               # headless, against http://localhost:11080
 npm run test:headed    # watch it drive a real browser
-E2E_BASE_URL=http://localhost:10080 npm test
+E2E_BASE_URL=http://localhost:11080 npm test
 npx playwright test tests/operator-ui.spec.ts   # single file
 ```
 
@@ -51,5 +51,5 @@ Suite runs serially (`workers: 1`) because rule toggles are global.
 
 ## Config
 
-`E2E_BASE_URL` (default `http://localhost:10080`), `POSTGRES_PORT` / `DB_URL`
+`E2E_BASE_URL` (default `http://localhost:11080`), `POSTGRES_PORT` / `DB_URL`
 (only for auto-boot), `CI` (switches the reporter).

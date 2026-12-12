@@ -10,7 +10,7 @@ import { defineConfig } from '@playwright/test';
  * If nothing is listening on BASE_URL, Playwright will try to boot the packaged
  * jar itself (webServer below) — set POSTGRES_PORT if Postgres is not on 15432.
  */
-const baseURL = process.env.E2E_BASE_URL || 'http://localhost:10080';
+const baseURL = process.env.E2E_BASE_URL || 'http://localhost:11080';
 
 export default defineConfig({
   testDir: './tests',

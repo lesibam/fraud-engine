@@ -10,5 +10,5 @@ WORKDIR /app
 RUN useradd -r -u 1001 fraud || true
 COPY --from=build /app/target/*.jar app.jar
 USER fraud
-EXPOSE 10080
+EXPOSE 11080
 ENTRYPOINT ["java", "-jar", "app.jar"]

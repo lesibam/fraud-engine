@@ -25,11 +25,11 @@ Native k6 also works directly:
 
 ```bash
 SCENARIO=load k6 run evaluations.js
-BASE_URL=http://localhost:10080 SCENARIO=smoke k6 run flags-read.js
+BASE_URL=http://localhost:11080 SCENARIO=smoke k6 run flags-read.js
 ```
 
-Env vars: `BASE_URL` (default `http://localhost:10080`; `run.sh` on Docker defaults
-to `http://host.docker.internal:10080`), `SCENARIO` (`smoke|load|stress`, per-script).
+Env vars: `BASE_URL` (default `http://localhost:11080`; `run.sh` on Docker defaults
+to `http://host.docker.internal:11080`), `SCENARIO` (`smoke|load|stress`, per-script).
 
 ## What it exercises
 

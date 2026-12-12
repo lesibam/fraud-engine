@@ -44,7 +44,7 @@ spring:
       missing-topics-fatal: false
 
 server:
-  port: ${PORT:10080}
+  port: ${PORT:11080}
 
 management:
   endpoints:

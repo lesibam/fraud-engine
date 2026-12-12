@@ -20,7 +20,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$ROOT_DIR"
 
-BASE_URL="${BASE_URL:-http://localhost:10080}"
+BASE_URL="${BASE_URL:-http://localhost:11080}"
 POSTGRES_PORT="${POSTGRES_PORT:-15432}"
 APP_PROFILE="${APP_PROFILE:-local}"
 APP_WAIT_SECONDS="${APP_WAIT_SECONDS:-120}"
@@ -51,7 +51,7 @@ Options:
   --help           Show this help
 
 Environment:
-  BASE_URL            App base URL        (default http://localhost:10080)
+  BASE_URL            App base URL        (default http://localhost:11080)
   POSTGRES_PORT       Host Postgres port  (default 15432; set another e.g. 15433 if taken)
   APP_PROFILE         Spring profile      (default local)
   APP_WAIT_SECONDS    Health-wait budget  (default 120)
