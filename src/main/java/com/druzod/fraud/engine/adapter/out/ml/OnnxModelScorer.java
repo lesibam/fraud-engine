@@ -76,6 +76,14 @@ public class OnnxModelScorer implements ModelScorerPort {
                 return t;
             });
             log.info("ONNX model loaded: version={} path={} input={}", configuredVersion, modelPath, inputName);
+            // Warm up outside the evaluation path: first inference pays graph/thread
+            // setup costs that would otherwise blow the per-call timeout budget.
+            try {
+                runOnce(holder, new float[][]{new float[FraudFeatureVector.FEATURE_NAMES_V1.size()]});
+                log.info("ONNX model warmed up: version={}", configuredVersion);
+            } catch (Exception warmupFailure) {
+                log.warn("ONNX warm-up inference failed ({}): {}", configuredVersion, warmupFailure.toString());
+            }
         } catch (Exception e) {
             log.warn("failed to load ONNX model {} ({}): {} — ML scoring unavailable", modelPath, configuredVersion, e.toString());
             this.holder = null;
@@ -95,16 +103,18 @@ public class OnnxModelScorer implements ModelScorerPort {
 
     @Override
     public Optional<ModelScore> score(FraudFeatureVector features, String modelVersion) {
+        log.debug("ONNX score() called: holder={}, executor={}, requestedVersion={}, configuredVersion={}, schema={}",
+                holder != null, executor != null, modelVersion, configuredVersion, features.schemaVersion());
         var current = holder;
         if (current == null || executor == null) {
             return Optional.empty();
         }
         if (modelVersion == null || !modelVersion.equals(configuredVersion)) {
-            log.debug("requested model version {} != configured {}; refusing", modelVersion, configuredVersion);
+            log.warn("requested model version {} != configured {}; refusing", modelVersion, configuredVersion);
             return Optional.empty();
         }
         if (!FraudFeatureVector.SCHEMA_V1.equals(features.schemaVersion())) {
-            log.debug("incompatible feature schema {} (expected {})", features.schemaVersion(), FraudFeatureVector.SCHEMA_V1);
+            log.warn("incompatible feature schema {} (expected {})", features.schemaVersion(), FraudFeatureVector.SCHEMA_V1);
             return Optional.empty();
         }
         float[][] input = toInput(features);
@@ -117,7 +127,7 @@ public class OnnxModelScorer implements ModelScorerPort {
             Thread.currentThread().interrupt();
             return Optional.empty();
         } catch (Exception e) {
-            log.debug("ONNX inference failed: {}", e.toString());
+            log.warn("ONNX inference failed (timeout={}ms): {}", timeoutMs, e.toString());
             return Optional.empty();
         }
     }
@@ -125,9 +135,12 @@ public class OnnxModelScorer implements ModelScorerPort {
     private Double runOnce(ortSessionHolder current, float[][] input) throws Exception {
         try (var tensor = ai.onnxruntime.OnnxTensor.createTensor(current.env(), FloatBuffer.wrap(flatten(input)), new long[]{1, input[0].length})) {
             try (var result = current.session().run(Map.of(current.inputName(), tensor))) {
+                int index = 0;
                 for (var output : result) {
                     Object value = output.getValue();
                     Double p = asProbability(value);
+                    log.debug("ONNX output[{}]: type={}, probability={}",
+                            index++, value == null ? "null" : value.getClass().getName(), p);
                     if (p != null) return p;
                 }
                 return null;
@@ -140,12 +153,31 @@ public class OnnxModelScorer implements ModelScorerPort {
     }
 
     private static Double asProbability(Object value) {
+        if (value instanceof ai.onnxruntime.OnnxTensor tensor) {
+            var info = tensor.getInfo();
+            if (info.onnxType != ai.onnxruntime.TensorInfo.OnnxTensorType.ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
+                return null; // e.g. the INT64 label output of a classifier
+            }
+            long[] shape = info.getShape();
+            var buffer = tensor.getFloatBuffer();
+            if (shape.length == 2 && shape[1] >= 2) {
+                buffer.position((int) (shape[1] - 1)); // first row, P(class 1)
+                return (double) buffer.get();
+            }
+            return buffer.hasRemaining() ? (double) buffer.get() : null;
+        }
         if (value instanceof float[][] arr && arr.length > 0 && arr[0].length >= 1) {
             float[] row = arr[0];
             return row.length >= 2 ? (double) row[1] : (double) row[0];
         }
         if (value instanceof float[] arr && arr.length >= 1) {
             return arr.length >= 2 ? (double) arr[1] : (double) arr[0];
+        }
+        // Zipmap classifiers (default skl2onnx/onnxmltools output): sequence of class->prob maps.
+        if (value instanceof Object[] maps && maps.length > 0 && maps[0] instanceof Map<?, ?> map) {
+            Object p1 = map.get(1);
+            if (p1 == null) p1 = map.get(1L);
+            if (p1 instanceof Number n) return n.doubleValue();
         }
         return null;
     }

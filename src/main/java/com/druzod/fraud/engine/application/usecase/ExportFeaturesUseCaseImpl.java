@@ -3,8 +3,6 @@ package com.druzod.fraud.engine.application.usecase;
 import com.druzod.fraud.engine.application.dto.FeatureExportItem;
 import com.druzod.fraud.engine.application.engine.FeatureExtractor;
 import com.druzod.fraud.engine.application.engine.HistoryLoader;
-import com.druzod.fraud.engine.domain.model.FraudOutcome;
-import com.druzod.fraud.engine.domain.model.TransactionId;
 import com.druzod.fraud.engine.domain.port.EvaluationRepositoryPort;
 import com.druzod.fraud.engine.domain.port.OutcomeRepositoryPort;
 import com.druzod.fraud.engine.domain.port.TransactionRepositoryPort;
@@ -17,16 +15,16 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Recomputes features for historical labeled evaluations. History is loaded as of each
- * transaction's occurredAt (never future data), so the export is replayable and leak-free
- * for chronological train/validation splits. Limitation: uses the latest evaluation per
- * transaction, and transactions already pruned by retention cannot be exported.
+ * Recomputes features for labeled historical evaluations (outcome-first: only evaluations
+ * with a CONFIRMED_FRAUD/LEGITIMATE latest outcome are loaded, so export cost scales with
+ * labeled volume, not total traffic). History is loaded as of each transaction's
+ * occurredAt (never future data) — replayable and leak-free for chronological splits.
+ * Limitation: transactions already pruned by retention cannot be exported (skipped).
  */
 public final class ExportFeaturesUseCaseImpl implements ExportFeaturesUseCase {
 
     private static final Set<Signal> ALL_SIGNALS = Set.of(
             Signal.RECENT_TRANSACTIONS, Signal.MERCHANT_HISTORY, Signal.BASELINE_STATS, Signal.LAST_LOCATION);
-    private static final int PAGE_SIZE = 500;
 
     private final TransactionRepositoryPort transactions;
     private final EvaluationRepositoryPort evaluations;
@@ -54,28 +52,20 @@ public final class ExportFeaturesUseCaseImpl implements ExportFeaturesUseCase {
             throw new IllegalArgumentException("from must be before or equal to to");
         }
         int capped = Math.max(1, Math.min(limit, 10_000));
-        var out = new ArrayList<FeatureExportItem>();
-        TransactionId afterId = null;
-        while (out.size() < capped) {
-            var ids = transactions.findIdsOccurredBetween(from, to, PAGE_SIZE, afterId);
-            if (ids.isEmpty()) break;
-            for (TransactionId id : ids) {
-                if (out.size() >= capped) break;
-                var evaluation = evaluations.findByTransactionId(id).orElse(null);
-                if (evaluation == null) continue;
-                var outcome = outcomes.latestByEvaluationId(evaluation.id().value()).orElse(null);
-                if (outcome == null || outcome.outcome() == FraudOutcome.INCONCLUSIVE) continue;
-                var transaction = transactions.findById(id).orElse(null);
-                if (transaction == null) continue;
-                var history = historyLoader.load(transaction.customerId(), transaction.occurredAt(),
-                        ALL_SIGNALS, transaction.id(), transaction.amount().currency());
-                var features = featureExtractor.extract(transaction, history,
-                        evaluation.totalScore(), evaluation.flags().size());
-                out.add(new FeatureExportItem(evaluation.id().value(), id.value(),
-                        evaluation.decision(), evaluation.totalScore(), outcome.outcome(), features));
+        var labeled = outcomes.findLabeledEvaluations(from, to, capped);
+        var out = new ArrayList<FeatureExportItem>(labeled.size());
+        for (var ref : labeled) {
+            var transaction = transactions.findById(ref.transactionId()).orElse(null);
+            var evaluation = evaluations.findById(new com.druzod.fraud.engine.domain.model.EvaluationId(ref.evaluationId())).orElse(null);
+            if (transaction == null || evaluation == null) {
+                continue;
             }
-            afterId = ids.get(ids.size() - 1);
-            if (ids.size() < PAGE_SIZE) break;
+            var history = historyLoader.load(transaction.customerId(), transaction.occurredAt(),
+                    ALL_SIGNALS, transaction.id(), transaction.amount().currency());
+            var features = featureExtractor.extract(transaction, history,
+                    evaluation.totalScore(), evaluation.flags().size());
+            out.add(new FeatureExportItem(evaluation.id().value(), ref.transactionId().value(),
+                    evaluation.decision(), evaluation.totalScore(), ref.outcome(), features));
         }
         return out;
     }

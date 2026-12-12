@@ -23,4 +23,11 @@ public interface OutcomeRepositoryPort {
 
     /** Per-rule outcome-attributed counts over [from, to] on evaluation time. */
     List<RuleOutcomePerformance> rulePerformance(Instant from, Instant to);
+
+    /**
+     * Evaluations whose latest outcome is CONFIRMED_FRAUD or LEGITIMATE, with
+     * evaluation time in [from, to], ordered by evaluation time. Outcome-first
+     * lookup so feature export stays fast regardless of unlabeled volume.
+     */
+    List<com.druzod.fraud.engine.domain.model.LabeledEvaluationRef> findLabeledEvaluations(Instant from, Instant to, int limit);
 }

@@ -97,7 +97,7 @@ fraud:
       enabled: false
       mode: "OFF"
       model-provider: ONNX
-      model-version: "none"
+      model-version: ${FRAUD_AI_MODEL_VERSION:none}
       model-path: ${FRAUD_AI_MODEL_PATH:}
       timeout-ms: 10
       scoring:

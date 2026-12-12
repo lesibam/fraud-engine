@@ -1,0 +1,10 @@
+# Offline ML pipeline deps (Stage 3). Python >= 3.11 recommended (brew: python@3.12, libomp, uv).
+numpy>=1.26
+pandas>=2.0
+scikit-learn>=1.5
+lightgbm>=4.5
+onnxmltools>=1.12
+skl2onnx>=1.18
+onnx>=1.17
+onnxruntime>=1.20
+requests>=2.32

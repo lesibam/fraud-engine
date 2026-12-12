@@ -114,6 +114,36 @@ public class OutcomePersistenceAdapter implements OutcomeRepositoryPort {
         return out;
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    @SuppressWarnings("unchecked")
+    public java.util.List<com.druzod.fraud.engine.domain.model.LabeledEvaluationRef> findLabeledEvaluations(Instant from, Instant to, int limit) {
+        java.util.List<Object[]> rows = entityManager.createNativeQuery("""
+                        SELECT fo.evaluation_id, fo.transaction_id, fo.outcome
+                        FROM fraud_outcomes fo
+                        JOIN evaluation e ON e.id = fo.evaluation_id
+                        WHERE e.evaluated_at >= :from AND e.evaluated_at <= :to
+                          AND fo.outcome IN ('CONFIRMED_FRAUD', 'LEGITIMATE')
+                          AND NOT EXISTS (
+                              SELECT 1 FROM fraud_outcomes newer
+                              WHERE newer.evaluation_id = fo.evaluation_id
+                                AND newer.version > fo.version
+                          )
+                        ORDER BY e.evaluated_at ASC
+                        """)
+                .setParameter("from", Timestamp.from(from))
+                .setParameter("to", Timestamp.from(to))
+                .setMaxResults(Math.max(1, limit))
+                .getResultList();
+        var out = new java.util.ArrayList<com.druzod.fraud.engine.domain.model.LabeledEvaluationRef>();
+        for (Object[] row : rows) {
+            out.add(new com.druzod.fraud.engine.domain.model.LabeledEvaluationRef(
+                    (java.util.UUID) row[0], new TransactionId((java.util.UUID) row[1]),
+                    FraudOutcome.valueOf((String) row[2])));
+        }
+        return out;
+    }
+
     private static String selectSql() {
         return """
                 SELECT id, evaluation_id, transaction_id, outcome, disposition_reason,

@@ -86,6 +86,12 @@ class AiStagesTest {
             return all.stream().filter(x -> x.evaluationId().equals(id)).toList();
         }
         @Override public List<RuleOutcomePerformance> rulePerformance(Instant from, Instant to) { return List.of(); }
+        @Override public List<LabeledEvaluationRef> findLabeledEvaluations(Instant from, Instant to, int limit) {
+            return all.stream()
+                    .filter(o -> o.outcome() != FraudOutcome.INCONCLUSIVE)
+                    .map(o -> new LabeledEvaluationRef(o.evaluationId(), o.transactionId(), o.outcome()))
+                    .limit(limit).toList();
+        }
     }
 
     static final class FakeEvals implements EvaluationRepositoryPort {
