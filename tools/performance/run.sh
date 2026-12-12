@@ -15,7 +15,10 @@ if command -v k6 >/dev/null 2>&1; then
   exec k6 run "$SCRIPT"
 else
   echo "k6 not on PATH — using grafana/k6 docker image" >&2
+  # --user: the k6 image runs as uid 12345, which may not write into the bind-mounted
+  # workspace on Linux; run as the invoking user instead.
   exec docker run --rm \
+    --user "$(id -u):$(id -g)" \
     -v "$PWD":/work -w /work \
     -e BASE_URL="${BASE_URL:-http://host.docker.internal:11080}" \
     -e SCENARIO="$SCENARIO" \

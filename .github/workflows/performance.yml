@@ -114,14 +114,28 @@ jobs:
           retention-days: 7
 
       - name: Run k6 (${{ inputs.script }}, scenario=${{ inputs.scenario }})
+        id: k6
         run: |
+          # --user: the grafana/k6 image runs as uid 12345, which cannot write the
+          # summary into the runner-owned workspace bind mount on Linux. Run as the
+          # runner uid/gid so perf-summary.json lands in tools/performance/.
           docker run --rm --network host \
+            --user "$(id -u):$(id -g)" \
             -v "$PWD/tools/performance:/scripts" -w /scripts \
             -e BASE_URL="${{ steps.target.outputs.base_url }}" \
             -e SCENARIO="${{ inputs.scenario }}" \
             "$K6_IMAGE" run \
               --summary-export "/scripts/perf-summary.json" \
               "${{ inputs.script }}"
+
+      - name: Verify k6 summary was produced
+        if: always()
+        run: |
+          ls -la tools/performance/
+          if [ "${{ steps.k6.outcome }}" = "success" ] && [ ! -f tools/performance/perf-summary.json ]; then
+            echo "::error::k6 reported success but tools/performance/perf-summary.json was not created — refusing to silently skip the results artefact."
+            exit 1
+          fi
 
       - name: Upload k6 summary results
         if: always()
