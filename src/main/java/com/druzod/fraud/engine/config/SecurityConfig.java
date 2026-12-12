@@ -1,0 +1,41 @@
+package com.druzod.fraud.engine.config;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.web.SecurityFilterChain;
+
+/** Phase-establishment minimal config; refined in Phase 3 (see docs/PLAN.md). */
+@Configuration
+@org.springframework.security.config.annotation.web.configuration.EnableWebSecurity
+public class SecurityConfig {
+
+    @Bean
+    @Profile("!secure")
+    SecurityFilterChain localSecurityFilterChain(HttpSecurity http) throws Exception {
+        http.csrf(AbstractHttpConfigurer::disable)
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(a -> a.anyRequest().permitAll());
+        return http.build();
+    }
+
+    @Bean
+    @Profile("secure")
+    SecurityFilterChain secureSecurityFilterChain(HttpSecurity http) throws Exception {
+        http.csrf(AbstractHttpConfigurer::disable)
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(a -> a
+                        .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/evaluations").hasAuthority("SCOPE_fraud:write")
+                        .requestMatchers(org.springframework.http.HttpMethod.PUT, "/api/v1/rules/**").hasAuthority("SCOPE_fraud:admin")
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/replay").hasAuthority("SCOPE_fraud:admin")
+                        .requestMatchers("/api/v1/**").hasAuthority("SCOPE_fraud:read")
+                        .anyRequest().permitAll())
+                .oauth2ResourceServer(o -> o.jwt(jwt -> {
+                }));
+        return http.build();
+    }
+}

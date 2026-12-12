@@ -1,0 +1,14 @@
+target/
+*.class
+.idea/
+*.iml
+.vscode/
+.DS_Store
+local/
+.env
+
+# Reference/agent docs — not committed for now
+docs/
+dev-guide-1.md
+fraud-engine-coding-agent-guide.md
+.opencode/

@@ -1,0 +1,77 @@
+package com.druzod.fraud.engine.config;
+
+import com.druzod.fraud.engine.application.engine.EvaluationMetricsPort;
+import com.druzod.fraud.engine.domain.model.Decision;
+import com.druzod.fraud.engine.domain.rule.RuleId;
+import com.druzod.fraud.engine.domain.rule.RuleMode;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * Micrometer meters (§9 Phase 3):
+ * {@code fraud.rule.evaluations} (tags rule/outcome/mode), {@code fraud.evaluation.duration}
+ * (tag decision), {@code fraud.evaluation.decisions} (tag decision), {@code fraud.events.duplicates},
+ * {@code fraud.ruleset.version} gauge (tag version).
+ */
+@Configuration
+public class ObservabilityConfig {
+
+    @Bean
+    EvaluationMetricsPort evaluationMetricsPort(MeterRegistry meterRegistry) {
+        return new MicrometerEvaluationMetrics(meterRegistry);
+    }
+
+    static final class MicrometerEvaluationMetrics implements EvaluationMetricsPort {
+        private final MeterRegistry registry;
+        private final AtomicReference<String> currentVersion = new AtomicReference<>("");
+
+        MicrometerEvaluationMetrics(MeterRegistry registry) {
+            this.registry = registry;
+        }
+
+        @Override
+        public void ruleOutcome(RuleId ruleId, String outcome, RuleMode mode) {
+            registry.counter("fraud.rule.evaluations",
+                    "rule", ruleId.value(), "outcome", outcome, "mode", mode.name().toLowerCase())
+                    .increment();
+        }
+
+        @Override
+        public void evaluationDuration(Decision decision, long durationMillis) {
+            Timer.builder("fraud.evaluation.duration")
+                    .tag("decision", decision.name())
+                    .register(registry)
+                    .record(durationMillis, TimeUnit.MILLISECONDS);
+        }
+
+        @Override
+        public void decision(Decision decision) {
+            registry.counter("fraud.evaluation.decisions", "decision", decision.name()).increment();
+        }
+
+        @Override
+        public void duplicateEvent() {
+            registry.counter("fraud.events.duplicates").increment();
+        }
+
+        @Override
+        public void rulesetVersion(String version) {
+            String previous = currentVersion.getAndSet(version);
+            if (!previous.equals(version)) {
+                if (!previous.isEmpty()) {
+                    registry.remove(Gauge.builder("fraud.ruleset.version", () -> 1.0)
+                            .tag("version", previous).register(registry).getId());
+                }
+                Gauge.builder("fraud.ruleset.version", () -> 1.0)
+                        .tag("version", version)
+                        .register(registry);
+            }
+        }
+    }
+}

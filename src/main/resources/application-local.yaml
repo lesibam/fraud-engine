@@ -1,0 +1,6 @@
+# local profile: default, security disabled entirely (SecurityConfig permit-all under @Profile("local")).
+# No extra overrides required — base application.yaml already targets the compose stack.
+spring:
+  config:
+    activate:
+      on-profile: local

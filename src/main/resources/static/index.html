@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fraud Engine — Operator UI</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header>
+  <h1>Fraud Engine</h1>
+  <p class="hint">Live flags, rule administration and ad-hoc evaluation.</p>
+</header>
+
+<main>
+  <section aria-labelledby="flags-h">
+    <h2 id="flags-h">Live flags</h2>
+    <p id="flags-status" class="status" aria-live="polite">Loading…</p>
+    <div class="table-wrap">
+      <table id="flags-table">
+        <caption class="visually-hidden">Most recent fraud flags, newest first. Activate a row to expand its evidence.</caption>
+        <thead>
+          <tr>
+            <th scope="col">Severity</th>
+            <th scope="col">Score</th>
+            <th scope="col">Rule</th>
+            <th scope="col">Customer</th>
+            <th scope="col">Decision</th>
+            <th scope="col">Reason</th>
+            <th scope="col">Occurred at</th>
+          </tr>
+        </thead>
+        <tbody id="flags-body">
+          <tr><td colspan="7">Loading flags…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="rules-h">
+    <h2 id="rules-h">Rules</h2>
+    <p id="rules-status" class="status" aria-live="polite">Loading…</p>
+    <div id="rules-grid" class="rules-grid"></div>
+  </section>
+
+  <section aria-labelledby="test-h">
+    <h2 id="test-h">Test a transaction</h2>
+    <form id="tx-form" novalidate>
+      <div class="field">
+        <label for="f-customerId">Customer ID</label>
+        <input id="f-customerId" name="customerId" required maxlength="64" value="CUST-00042" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="f-externalId">External ID (auto-generated)</label>
+        <input id="f-externalId" name="externalId" required maxlength="128" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="f-amount">Amount</label>
+        <input id="f-amount" name="amount" required inputmode="decimal" pattern="\d+(\.\d+)?" value="100.00">
+      </div>
+      <div class="field">
+        <label for="f-currency">Currency (3 letters)</label>
+        <input id="f-currency" name="currency" required maxlength="3" pattern="[A-Za-z]{3}" value="ZAR">
+      </div>
+      <div class="field">
+        <label for="f-merchantId">Merchant ID</label>
+        <input id="f-merchantId" name="merchantId" required maxlength="64" value="MER-9981" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="f-mcc">Merchant category code (MCC, 4 digits)</label>
+        <input id="f-mcc" name="merchantCategoryCode" required maxlength="4" pattern="\d{4}" value="5812" inputmode="numeric">
+      </div>
+      <div class="field">
+        <label for="f-country">Country (2 letters)</label>
+        <input id="f-country" name="country" required maxlength="2" pattern="[A-Za-z]{2}" value="ZA">
+      </div>
+      <div class="field">
+        <label for="f-channel">Channel</label>
+        <select id="f-channel" name="channel" required>
+          <option value="CARD_PRESENT">CARD_PRESENT</option>
+          <option value="CARD_NOT_PRESENT" selected>CARD_NOT_PRESENT</option>
+          <option value="ONLINE_TRANSFER">ONLINE_TRANSFER</option>
+          <option value="ATM">ATM</option>
+          <option value="MOBILE_WALLET">MOBILE_WALLET</option>
+          <option value="RECURRING">RECURRING</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="f-category">Category</label>
+        <select id="f-category" name="category" required>
+          <option value="GROCERIES">GROCERIES</option>
+          <option value="FUEL">FUEL</option>
+          <option value="TRAVEL">TRAVEL</option>
+          <option value="ENTERTAINMENT" selected>ENTERTAINMENT</option>
+          <option value="UTILITIES">UTILITIES</option>
+          <option value="HEALTHCARE">HEALTHCARE</option>
+          <option value="TRANSFER">TRANSFER</option>
+          <option value="CASH_WITHDRAWAL">CASH_WITHDRAWAL</option>
+          <option value="GAMBLING">GAMBLING</option>
+          <option value="CRYPTO">CRYPTO</option>
+          <option value="OTHER">OTHER</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="f-occurredAt">Occurred at</label>
+        <input id="f-occurredAt" name="occurredAt" type="datetime-local" required>
+      </div>
+      <div class="field actions">
+        <button type="submit" id="tx-submit">Evaluate transaction</button>
+      </div>
+    </form>
+    <div id="tx-result" aria-live="polite" aria-atomic="false"></div>
+  </section>
+</main>
+
+<script src="/app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,104 @@
+# Fraud Rule Engine
+
+A production-shaped fraud rule engine: it consumes categorized transaction events from Kafka,
+evaluates versioned rules against each one, persists an explainable evaluation result, and exposes
+that result over a read API. Every flag records which rule fired, why, and with what evidence;
+new rules can run in shadow (dry-run) mode before they affect decisions.
+
+## Quickstart (< 5 minutes)
+
+Prerequisite: JDK 25 and Docker.
+
+```bash
+export JAVA_HOME=$(brew --prefix openjdk@25)/libexec/openjdk.jdk/Contents/Home   # macOS/Homebrew
+docker compose up -d --wait          # Postgres 17 + Kafka 4 (KRaft) + Kafka UI on :8089
+mvn spring-boot:run -Dspring-boot.run.profiles=local
+curl localhost:8080/actuator/health  # {"status":"UP",...}
+```
+
+Open `http://localhost:8080/` for the operator UI (live flags, rule toggles, test a transaction).
+If host port 5432 is taken: `POSTGRES_PORT=15432 docker compose up -d --wait` and
+`DB_URL=jdbc:postgresql://localhost:15432/fraud mvn spring-boot:run -Dspring-boot.run.profiles=local`.
+
+## Architecture
+
+Hexagonal layers in one Maven module, enforced by ArchUnit (`domain` → pure Java only;
+`application` → use cases/engine, no framework; `adapter.in/out`; `config` wiring only):
+
+```
+config ──► adapter.in (kafka·rest·ui) ──► application ──► domain
+        └─► adapter.out (persistence) ──┘
+```
+
+Key decisions (see ADRs): rules are pure functions over an immutable history snapshot; rules
+declare the signals they need and history is loaded once; a throwing rule is recorded as
+`Errored`, never fatal; idempotency is enforced by a database primary key, not memory;
+all windows use event time.
+
+## The 8 rules
+
+| Rule | Signals | Catches |
+|---|---|---|
+| `amount-threshold` | — | Amount above the per-currency ceiling |
+| `velocity-count` | recent transactions | Burst of transactions in a short window |
+| `velocity-amount` | recent transactions | Spend velocity in a window |
+| `impossible-travel` | last location | Country change faster than feasible travel time |
+| `spending-spike` | baseline stats | Amount far above the customer's median |
+| `new-merchant-high-value` | merchant history | First high-value transaction with a new merchant |
+| `blocklist` | — | Blocklisted merchant, country or MCC |
+| `structuring` | recent transactions | Many transactions just under a reporting threshold |
+
+## Adding a ninth rule
+
+1. Write a `final class …Rule implements FraudRule` in `domain/rules` (pure, params-only thresholds).
+2. Register it as a bean in `config/RuleEngineConfig`.
+3. Seed a `rule_definition` row (new Flyway V3 or an admin `PUT` after seeding disabled).
+4. Add unit tests (fires / not-fires / boundary / insufficient history).
+5. Ship it in `SHADOW` mode, watch `GET /api/v1/stats/rule-hits`, then flip to `ACTIVE`.
+
+## Shadow mode
+
+`SHADOW` rules are evaluated and their flags persisted (`shadow=true`) but excluded from
+`total_score` and the decision. Use them to measure a new/retuned rule against live traffic.
+
+## API (`/api/v1`, RFC 9457 problem+json errors)
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/evaluations` | Evaluate a transaction synchronously |
+| GET | `/evaluations/{transactionId}` | Latest evaluation |
+| GET | `/flags` | Search flags (keyset-paginated) |
+| GET | `/flags/{flagId}` | One flag with evidence |
+| GET | `/customers/{customerId}/risk-summary` | Aggregates over a window |
+| GET | `/rules` | Definitions + hit stats |
+| PUT | `/rules/{ruleId}` | Enable/disable, mode, params (no redeploy) |
+| POST | `/replay` | Re-evaluate a window (`dryRun` supported) |
+| GET | `/stats/rule-hits` | Fire rates per rule |
+
+## Keycloak (`secure` profile)
+
+```bash
+docker compose --profile secure up -d --wait keycloak   # http://localhost:8180 (admin/admin)
+mvn spring-boot:run -Dspring-boot.run.profiles=secure
+```
+
+Scopes: `fraud:read`, `fraud:write`, `fraud:admin`. The `local` profile (default) disables auth.
+
+## Mock producer
+
+`tools/mock-producer/` generates realistic events (including injected velocity-burst,
+impossible-travel and structuring patterns). See its README.
+
+## Design records
+
+[0001](docs/adr/0001-rule-engine-design.md) · [0002](docs/adr/0002-single-module.md) ·
+[0003](docs/adr/0003-retention.md) · [0004](docs/adr/0004-flag-publishing.md) ·
+[0005](docs/adr/0005-rule-discovery.md) · [0006](docs/adr/0006-pii-logging.md)
+· Build plan: [docs/PLAN.md](docs/PLAN.md)
+
+## Known limitations
+
+No table partitioning yet (ADR 0003); the upstream categorization service is mocked;
+single-region, single-database. Flag publishing uses a transactional outbox (ADR 0004) with
+at-least-once semantics — consumers must dedupe on `evaluationId`. No ML scoring,
+case-management workflow, or multi-tenancy.

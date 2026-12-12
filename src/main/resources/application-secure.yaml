@@ -1,0 +1,10 @@
+spring:
+  config:
+    activate:
+      on-profile: secure
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/fraud}
+          jwk-set-uri: ${KEYCLOAK_JWK_URI:http://localhost:8180/realms/fraud/protocol/openid-connect/certs}

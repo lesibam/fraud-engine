@@ -1,0 +1,9 @@
+spring:
+  config:
+    activate:
+      on-profile: mock-producer
+fraud:
+  mock-producer:
+    enabled: true
+    rate-per-second: 5
+    customers: 20

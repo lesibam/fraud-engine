@@ -1,0 +1,321 @@
+"use strict";
+/* Fraud Engine operator UI — vanilla JS + fetch, no framework/CDN.
+   API shapes verified against adapter/in/rest/dto/*:
+   GET /flags -> {items: FlagResponse[], nextCursor, hasMore}  (FlagPageResponse)
+   GET /rules -> RuleResponse[] {ruleId,version,enabled,mode,params,updatedAt,updatedBy,fireRate,evaluated,fired,errored}
+   POST /evaluations (TransactionRequest) -> EvaluationResponse {decision,totalScore,flags[{ruleId,ruleVersion,severity,score,reason,evidence,shadow}],errors,outcome,...}
+   PUT /rules/{id} (RuleUpdateRequest {enabled,mode,params}) -> RuleResponse. NOTE: params null => cleared server-side, so always send current params.
+   fireRate is a fraction 0..1 (fired/evaluated, persistence adapter) — rendered as %. */
+
+const $ = (id) => document.getElementById(id);
+const expandedFlags = new Set(); // flagIds the operator expanded; survives re-render on poll
+
+function el(tag, text, className) {
+  const n = document.createElement(tag);
+  if (text != null) n.textContent = text;
+  if (className) n.className = className;
+  return n;
+}
+function fmtTime(iso) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString();
+}
+
+/* RFC 9457 problem+json: {title, status, detail, errors?:[{field,message}]} */
+async function fetchJson(url, options) {
+  const res = await fetch(url, options);
+  const text = await res.text();
+  let body = null;
+  try { body = text ? JSON.parse(text) : null; } catch { body = null; }
+  if (!res.ok) {
+    let msg = `Request failed (${res.status} ${res.statusText})`;
+    if (body && typeof body === "object") {
+      const parts = [];
+      if (body.detail) parts.push(body.detail);
+      else if (body.title) parts.push(body.title);
+      if (Array.isArray(body.errors)) {
+        body.errors.forEach((e) => parts.push(e.field ? `${e.field}: ${e.message}` : e.message));
+      }
+      if (parts.length) msg = parts.join("; ");
+    } else if (text) {
+      msg += `: ${text.slice(0, 300)}`;
+    }
+    throw new Error(msg);
+  }
+  return body;
+}
+
+/* ---------------- Panel 1: live flags ---------------- */
+async function loadFlags() {
+  const status = $("flags-status");
+  try {
+    const page = await fetchJson("/api/v1/flags?limit=25&includeShadow=true");
+    const items = (page && Array.isArray(page.items)) ? page.items : [];
+    renderFlags(items);
+    status.textContent = items.length
+      ? `${items.length} flag(s) shown — updated ${new Date().toLocaleTimeString()}. Activate a row for evidence.`
+      : "No flags yet — updated " + new Date().toLocaleTimeString() + ".";
+  } catch (err) {
+    status.textContent = "Could not load flags: " + err.message;
+  }
+}
+
+function severityBadge(sev) {
+  const s = String(sev || "LOW").toUpperCase();
+  return el("span", s, "sev sev-" + s); // text label in addition to colour
+}
+
+function renderFlags(items) {
+  const body = $("flags-body");
+  body.replaceChildren();
+  if (!items.length) {
+    const tr = el("tr");
+    const td = el("td", "No flags returned.");
+    td.colSpan = 7;
+    tr.appendChild(td);
+    body.appendChild(tr);
+    return;
+  }
+  for (const f of items) {
+    const row = el("tr", null, "flag-row");
+    row.tabIndex = 0;
+    row.setAttribute("aria-expanded", String(expandedFlags.has(f.flagId)));
+    row.setAttribute("aria-label", `Flag ${f.severity || ""} ${f.ruleId || ""}, activate to ${expandedFlags.has(f.flagId) ? "hide" : "show"} evidence`);
+    row.dataset.flagId = f.flagId;
+
+    const sevTd = el("td");
+    sevTd.appendChild(severityBadge(f.severity));
+    if (f.shadow) { sevTd.appendChild(document.createTextNode(" ")); sevTd.appendChild(el("span", "SHADOW", "badge")); }
+    row.appendChild(sevTd);
+    row.appendChild(el("td", String(f.score ?? "—")));
+    row.appendChild(el("td", `${f.ruleId || "—"} v${f.ruleVersion ?? "—"}`));
+    row.appendChild(el("td", f.customerId || "—"));
+    row.appendChild(el("td", f.transactionDecision || "—", "decision"));
+    row.appendChild(el("td", f.reason || "—"));
+    row.appendChild(el("td", fmtTime(f.occurredAt || f.createdAt)));
+
+    const toggle = () => {
+      if (expandedFlags.has(f.flagId)) expandedFlags.delete(f.flagId);
+      else expandedFlags.add(f.flagId);
+      renderFlags(items);
+    };
+    row.addEventListener("click", toggle);
+    row.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); }
+    });
+    body.appendChild(row);
+
+    if (expandedFlags.has(f.flagId)) {
+      const detail = el("tr", null, "detail");
+      const td = el("td");
+      td.colSpan = 7;
+      const heading = el("p", `Evidence — ${f.ruleId || ""} (flag ${f.flagId})`);
+      heading.style.fontWeight = "700";
+      td.appendChild(heading);
+      const meta = el("p", `transaction ${f.transactionId || "—"} · customer ${f.customerId || "—"} · created ${fmtTime(f.createdAt)} · occurred ${fmtTime(f.occurredAt)}`);
+      td.appendChild(meta);
+      const pre = el("pre", JSON.stringify(f.evidence ?? {}, null, 2));
+      td.appendChild(pre);
+      detail.appendChild(td);
+      body.appendChild(detail);
+    }
+  }
+}
+
+/* ---------------- Panel 2: rules ---------------- */
+let rulesCache = []; // last GET /rules payload; PUT sends params from here
+
+async function loadRules() {
+  const status = $("rules-status");
+  try {
+    const rules = await fetchJson("/api/v1/rules");
+    rulesCache = Array.isArray(rules) ? rules : [];
+    renderRules(null);
+    status.textContent = rulesCache.length ? `${rulesCache.length} rule(s).` : "No rules returned.";
+  } catch (err) {
+    status.textContent = "Could not load rules: " + err.message;
+    $("rules-grid").replaceChildren();
+  }
+}
+
+function fireRatePct(rule) {
+  const r = Number(rule.fireRate) || 0;
+  const pct = r <= 1 ? r * 100 : r; // fraction 0..1 per persistence adapter; tolerate 0..100
+  return pct.toFixed(1) + "%";
+}
+
+function renderRules(errorByRule) {
+  const grid = $("rules-grid");
+  grid.replaceChildren();
+  for (const rule of rulesCache) {
+    const id = rule.ruleId;
+    const card = el("article", null, "rule-card");
+    card.setAttribute("aria-labelledby", "rule-" + id);
+
+    const h = el("h3", id);
+    h.id = "rule-" + id;
+    card.appendChild(h);
+    card.appendChild(el("p", `version ${rule.version ?? "—"} · updated ${fmtTime(rule.updatedAt)} by ${rule.updatedBy || "—"}`, "meta"));
+    card.appendChild(el("p",
+      `Hit rate ${fireRatePct(rule)} of evaluated — evaluated ${rule.evaluated ?? 0}, fired ${rule.fired ?? 0}, errored ${rule.errored ?? 0}.`, "meta"));
+
+    const progress = document.createElement("progress");
+    const pct = Math.min(100, Math.max(0, parseFloat(fireRatePct(rule)) || 0));
+    progress.value = pct; progress.max = 100;
+    progress.setAttribute("aria-label", `Hit rate ${fireRatePct(rule)}`);
+    card.appendChild(progress);
+
+    const errText = errorByRule && errorByRule[id];
+    if (errText) {
+      const p = el("p", "Update failed: " + errText, "error");
+      p.setAttribute("role", "alert");
+      card.appendChild(p);
+    }
+
+    const enabledId = "enabled-" + id;
+    const enabledLabel = el("label", "Enabled");
+    enabledLabel.htmlFor = enabledId;
+    const enabled = document.createElement("input");
+    enabled.type = "checkbox";
+    enabled.id = enabledId;
+    enabled.checked = !!rule.enabled;
+    enabled.setAttribute("aria-label", `Enable ${id}`);
+    card.appendChild(enabledLabel);
+    card.appendChild(enabled);
+
+    const modeId = "mode-" + id;
+    const modeLabel = el("label", "Mode");
+    modeLabel.htmlFor = modeId;
+    const mode = document.createElement("select");
+    mode.id = modeId;
+    mode.setAttribute("aria-label", `Mode for ${id}`);
+    for (const m of ["ACTIVE", "SHADOW"]) {
+      const opt = el("option", m);
+      opt.value = m;
+      if ((rule.mode || "ACTIVE") === m) opt.selected = true;
+      mode.appendChild(opt);
+    }
+    card.appendChild(modeLabel);
+    card.appendChild(mode);
+
+    const apply = async () => {
+      enabled.disabled = true; mode.disabled = true;
+      try {
+        // Always send current params: server treats null/missing params as "clear them" (RuleUpdateRequest Javadoc).
+        const updated = await fetchJson("/api/v1/rules/" + encodeURIComponent(id), {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ enabled: enabled.checked, mode: mode.value, params: rule.params ?? {} }),
+        });
+        const idx = rulesCache.findIndex((r) => r.ruleId === id);
+        if (updated && updated.ruleId && idx >= 0) rulesCache[idx] = updated;
+        else await loadRules();
+        renderRules(null);
+        $("rules-status").textContent = `${id} updated: enabled=${enabled.checked}, mode=${mode.value}.`;
+      } catch (err) {
+        renderRules({ [id]: err.message }); // re-renders with controls reset to server state
+        $("rules-status").textContent = `Could not update ${id}: ${err.message}`;
+      }
+    };
+    enabled.addEventListener("change", apply);
+    mode.addEventListener("change", apply);
+    grid.appendChild(card);
+  }
+}
+
+/* ---------------- Panel 3: test a transaction ---------------- */
+function newExternalId() {
+  return "UI-" + Date.now().toString(36).toUpperCase() + "-" + Math.random().toString(36).slice(2, 8).toUpperCase();
+}
+function defaultOccurredAt() {
+  const d = new Date();
+  d.setSeconds(d.getSeconds() - d.getTimezoneOffset() * 60); // to local datetime-local format
+  return d.toISOString().slice(0, 16);
+}
+
+function renderEvaluation(data) {
+  const box = $("tx-result");
+  box.replaceChildren();
+  const wrap = el("div", null, "result-box");
+
+  if (!data || data.decision == null) {
+    wrap.appendChild(el("p", `Outcome: ${data && data.outcome ? data.outcome : "no decision returned"} (totalScore ${data ? data.totalScore : "—"})`));
+    box.appendChild(wrap);
+    return;
+  }
+  const head = el("p", `Decision: ${data.decision} · Total score: ${data.totalScore} / 100`);
+  head.style.fontWeight = "700";
+  wrap.appendChild(head);
+  wrap.appendChild(el("p", `transaction ${data.transactionId || "—"} · ruleset ${data.rulesetVersion || "—"} · evaluated ${fmtTime(data.evaluatedAt)} · ${data.durationMillis ?? "—"} ms${data.outcome ? " · outcome " + data.outcome : ""}`));
+
+  const flags = Array.isArray(data.flags) ? data.flags : [];
+  if (!flags.length) {
+    wrap.appendChild(el("p", "No rules fired."));
+  } else {
+    const ul = document.createElement("ul");
+    for (const f of flags) {
+      const li = document.createElement("li");
+      li.appendChild(severityBadge(f.severity));
+      li.appendChild(document.createTextNode(` ${f.ruleId} v${f.ruleVersion} (score ${f.score})${f.shadow ? " [SHADOW — excluded from score]" : ""}: ${f.reason || ""}`));
+      ul.appendChild(li);
+    }
+    wrap.appendChild(ul);
+  }
+  const errors = Array.isArray(data.errors) ? data.errors : [];
+  if (errors.length) {
+    wrap.appendChild(el("p", "Rule errors: " + errors.map((e) => `${e.ruleId}: ${e.message}`).join("; ")));
+  }
+  box.appendChild(wrap);
+}
+
+async function submitTransaction(ev) {
+  ev.preventDefault();
+  const form = ev.currentTarget;
+  if (!form.reportValidity()) return;
+  const box = $("tx-result");
+  box.replaceChildren();
+  const btn = $("tx-submit");
+  btn.disabled = true;
+
+  const occurredLocal = $("f-occurredAt").value;
+  const occurred = occurredLocal ? new Date(occurredLocal) : new Date();
+  const payload = {
+    // transactionId omitted: server generates one (TransactionRequest Javadoc)
+    externalId: $("f-externalId").value.trim(),
+    customerId: $("f-customerId").value.trim(),
+    amount: $("f-amount").value.trim(), // string, never a JSON number (§5.3 / DTO pattern)
+    currency: $("f-currency").value.trim().toUpperCase(),
+    merchantId: $("f-merchantId").value.trim(),
+    merchantCategoryCode: $("f-mcc").value.trim(),
+    country: $("f-country").value.trim().toUpperCase(),
+    channel: $("f-channel").value,
+    category: $("f-category").value,
+    occurredAt: Number.isNaN(occurred.getTime()) ? new Date().toISOString() : occurred.toISOString(),
+  };
+  try {
+    const data = await fetchJson("/api/v1/evaluations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    renderEvaluation(data);
+    $("f-externalId").value = newExternalId(); // upstream externalId is unique; avoid idempotent replays on resubmit
+    loadFlags(); // a fired flag from this test should appear in panel 1
+  } catch (err) {
+    const wrap = el("div", null, "error-box");
+    wrap.setAttribute("role", "alert");
+    wrap.appendChild(el("p", "Evaluation failed: " + err.message));
+    box.appendChild(wrap);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+/* ---------------- init ---------------- */
+$("f-externalId").value = newExternalId();
+$("f-occurredAt").value = defaultOccurredAt();
+$("tx-form").addEventListener("submit", submitTransaction);
+loadFlags();
+loadRules();
+setInterval(loadFlags, 3000);
