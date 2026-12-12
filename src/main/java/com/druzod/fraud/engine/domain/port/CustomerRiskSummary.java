@@ -9,8 +9,7 @@ import java.util.Map;
 public record CustomerRiskSummary(
         CustomerId customerId, long transactionCount, long flaggedCount,
         int maxScore, double averageScore,
-        Map<Decision, Long> decisionCounts, Map<RuleId, Long> topRules
-) {
+        Map<Decision, Long> decisionCounts, Map<RuleId, Long> topRules) {
     public CustomerRiskSummary {
         decisionCounts = decisionCounts == null ? Map.of() : Map.copyOf(decisionCounts);
         topRules = topRules == null ? Map.of() : Map.copyOf(topRules);

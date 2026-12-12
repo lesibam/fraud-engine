@@ -60,15 +60,34 @@ class SmallGapsTest {
         assertEquals(Set.of(new RuleId("known-rule")), registry.snapshot().rulesById().keySet());
     }
 
+    private com.druzod.fraud.engine.config.properties.FraudEngineProperties propsWithRetention(int days) {
+        return new com.druzod.fraud.engine.config.properties.FraudEngineProperties(
+                new com.druzod.fraud.engine.config.properties.FraudEngineProperties.Decision(30, 70),
+                "fail-open",
+                new com.druzod.fraud.engine.config.properties.FraudEngineProperties.History(Duration.ofDays(30), 1000),
+                new com.druzod.fraud.engine.config.properties.FraudEngineProperties.Registry(Duration.ofSeconds(30)),
+                new com.druzod.fraud.engine.config.properties.FraudEngineProperties.Retention(days));
+    }
+
     @Test
-    void retentionCleanupPrunesProcessedEventsAndPublishedOutboxRows() {
+    void retentionCleanupPrunesProcessedEventsOutboxAndOldTransactions() {
         var jdbc = mock(JdbcTemplate.class);
         when(jdbc.update(anyString())).thenReturn(3);
-        new RetentionCleanup(jdbc).pruneProcessedEvents();
+        // transaction pruning: (sql, days, batch) overload — default mock answer 0 ends the loop after 1 batch
+        new RetentionCleanup(jdbc, propsWithRetention(365)).pruneProcessedEvents();
         var inOrder = org.mockito.Mockito.inOrder(jdbc);
         inOrder.verify(jdbc).update(contains("processed_event"));
         inOrder.verify(jdbc).update(contains("flag_outbox"));
+        verify(jdbc).update(contains("\"transaction\""), eq(365), eq(1000));
+    }
+
+    @Test
+    void retentionCleanupSkipsTransactionPruningWhenDisabled() {
+        var jdbc = mock(JdbcTemplate.class);
+        when(jdbc.update(anyString())).thenReturn(0);
+        new RetentionCleanup(jdbc, propsWithRetention(0)).pruneProcessedEvents();
         verify(jdbc, times(2)).update(anyString());
+        verify(jdbc, never()).update(contains("\"transaction\""), any(), any());
     }
 
     @Test

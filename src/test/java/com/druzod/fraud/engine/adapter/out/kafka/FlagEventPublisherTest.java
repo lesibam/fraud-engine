@@ -40,7 +40,7 @@ class FlagEventPublisherTest {
 
     @BeforeEach
     void setUp() {
-        when(kafkaTemplate.send(any(String.class), any(String.class), any(String.class)))
+        when(kafkaTemplate.send(any(org.springframework.messaging.Message.class)))
                 .thenReturn(CompletableFuture.completedFuture(null));
         publisher = new FlagEventPublisher(kafkaTemplate, mapper, "fraud.flags.raised.v1");
     }
@@ -64,15 +64,19 @@ class FlagEventPublisherTest {
     void publishesJsonKeyedByCustomerIdWithRequiredFields() throws Exception {
         publisher.publish(sampleEvaluation());
 
-        var topic = ArgumentCaptor.forClass(String.class);
-        var key = ArgumentCaptor.forClass(String.class);
-        var value = ArgumentCaptor.forClass(String.class);
-        verify(kafkaTemplate).send(topic.capture(), key.capture(), value.capture());
+        var message = ArgumentCaptor.forClass(org.springframework.messaging.Message.class);
+        verify(kafkaTemplate).send(message.capture());
 
-        assertEquals("fraud.flags.raised.v1", topic.getValue());
-        assertEquals("CUST-00042", key.getValue());
+        assertEquals("fraud.flags.raised.v1",
+                message.getValue().getHeaders().get(org.springframework.kafka.support.KafkaHeaders.TOPIC));
+        assertEquals("CUST-00042",
+                message.getValue().getHeaders().get(org.springframework.kafka.support.KafkaHeaders.KEY));
+        // At-least-once dedupe contract: evaluationId is the idempotency key.
+        var idem = (byte[]) message.getValue().getHeaders().get("idempotency-key");
+        assertEquals("0193f2a1-7c4e-7a3b-9f21-1d4c8e6b2a92", new String(idem, java.nio.charset.StandardCharsets.UTF_8));
+        assertEquals("fraud.flag.raised.v1", message.getValue().getHeaders().get("event-type"));
 
-        var node = mapper.readTree(value.getValue());
+        var node = mapper.readTree((String) message.getValue().getPayload());
         assertEquals("0193f2a1-7c4e-7a3b-9f21-1d4c8e6b2a92", node.get("evaluationId").stringValue());
         assertEquals("0193f2a1-7c4e-7a3b-9f21-1d4c8e6b2a91", node.get("transactionId").stringValue());
         assertEquals("CUST-00042", node.get("customerId").stringValue());
@@ -95,10 +99,10 @@ class FlagEventPublisherTest {
 
     @Test
     void publishFailureSurfacesToCaller() {
-        when(kafkaTemplate.send(any(String.class), any(String.class), any(String.class)))
+        when(kafkaTemplate.send(any(org.springframework.messaging.Message.class)))
                 .thenReturn(CompletableFuture.failedFuture(new RuntimeException("broker down")));
         var ex = assertThrows(IllegalStateException.class, () -> publisher.publish(sampleEvaluation()));
         assertTrue(ex.getMessage().contains("fraud.flags.raised.v1"));
-        verify(kafkaTemplate).send(eq("fraud.flags.raised.v1"), eq("CUST-00042"), any(String.class));
+        verify(kafkaTemplate).send(any(org.springframework.messaging.Message.class));
     }
 }

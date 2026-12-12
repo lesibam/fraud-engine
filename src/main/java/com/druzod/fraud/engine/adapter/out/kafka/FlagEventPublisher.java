@@ -61,7 +61,17 @@ public class FlagEventPublisher implements FlagPublisherPort {
         }
         var key = evaluation.customerId().value();
         try {
-            var future = kafkaTemplate.send(topic, key, json);
+            // At-least-once outbox delivery: consumers dedupe on the evaluationId —
+            // present both as the payload field and as the `idempotency-key` header.
+            var message = org.springframework.messaging.support.MessageBuilder
+                    .withPayload(json)
+                    .setHeader(org.springframework.kafka.support.KafkaHeaders.TOPIC, topic)
+                    .setHeader(org.springframework.kafka.support.KafkaHeaders.KEY, key)
+                    .setHeader("idempotency-key",
+                            evaluation.id().value().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                    .setHeader("event-type", "fraud.flag.raised.v1")
+                    .build();
+            var future = kafkaTemplate.send(message);
             if (future != null) {
                 future.get(10, TimeUnit.SECONDS);
             }

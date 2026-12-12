@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "fraud.transactions.categorized.v1",
+  "title": "Categorized transaction event v1",
+  "description": "Inbound contract for topic fraud.transactions.categorized.v1. Key = customerId (load-bearing: keeps a customer's events ordered on one partition for velocity rules). amount is a decimal STRING. schemaVersion must be 1; anything else is routed to the DLT. Invalid payloads land in fraud.transactions.categorized.v1.dlt without stalling the partition.",
+  "type": "object",
+  "required": ["eventId", "schemaVersion", "transactionId", "externalId", "customerId", "amount", "currency", "merchantId", "merchantCategoryCode", "country", "channel", "category", "occurredAt"],
+  "additionalProperties": true,
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid", "description": "Producer-generated idempotency key; redelivery of the same eventId is processed exactly once." },
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "transactionId": { "type": "string", "format": "uuid" },
+    "externalId": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Upstream reference; unique. Duplicate externalIds are stored once." },
+    "customerId": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Also the Kafka record key." },
+    "amount": { "type": "string", "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$", "description": "Decimal as string — never a JSON number (float corruption). Non-negative." },
+    "currency": { "type": "string", "pattern": "^[A-Za-z]{3}$", "description": "ISO-4217 alpha-3." },
+    "merchantId": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "merchantCategoryCode": { "type": "string", "pattern": "^[0-9]{4}$", "description": "ISO 18245 MCC." },
+    "country": { "type": "string", "pattern": "^[A-Za-z]{2}$", "description": "ISO 3166 alpha-2." },
+    "channel": { "enum": ["CARD_PRESENT", "CARD_NOT_PRESENT", "ONLINE_TRANSFER", "ATM", "MOBILE_WALLET", "RECURRING"] },
+    "deviceId": { "type": ["string", "null"] },
+    "category": { "enum": ["GROCERIES", "FUEL", "TRAVEL", "ENTERTAINMENT", "UTILITIES", "HEALTHCARE", "TRANSFER", "CASH_WITHDRAWAL", "GAMBLING", "CRYPTO", "OTHER"] },
+    "occurredAt": { "type": "string", "format": "date-time", "description": "EVENT time (not processing time). All rule windows are measured from this instant." }
+  },
+  "examples": [
+    {
+      "eventId": "0193f2a1-7c4e-7a3b-9f21-1d4c8e6b2a90",
+      "schemaVersion": 1,
+      "transactionId": "0193f2a1-7c4e-7a3b-9f21-1d4c8e6b2a91",
+      "externalId": "TXN-2026-00841233",
+      "customerId": "CUST-00042",
+      "amount": "18450.0000",
+      "currency": "ZAR",
+      "merchantId": "MER-9981",
+      "merchantCategoryCode": "5812",
+      "country": "ZA",
+      "channel": "CARD_NOT_PRESENT",
+      "deviceId": "dev-7f21a",
+      "category": "ENTERTAINMENT",
+      "occurredAt": "2026-12-11T18:22:01Z"
+    }
+  ]
+}

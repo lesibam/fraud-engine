@@ -182,6 +182,22 @@ Typical problems it surfaces clearly: port 5432/8080 already bound by something
 else (set `POSTGRES_PORT`, or stop/reuse on `BASE_URL`), Docker daemon down,
 wrong JDK (`JAVA_HOME` must point at 25). Exit code 0 = all checks passed.
 
+## Upstream event contract
+
+The engine consumes categorized transactions from Kafka topic
+`fraud.transactions.categorized.v1`, **keyed by `customerId`** (load-bearing: it keeps one
+customer's events ordered on a single partition, which the velocity rules depend on).
+The payload contract is formalized in
+[`tools/upstream/transaction-event.v1.schema.json`](tools/upstream/transaction-event.v1.schema.json):
+`amount` is a decimal **string**, `occurredAt` is event time, `schemaVersion` must be `1`,
+and `eventId` is the producer's idempotency key (redelivery is processed exactly once).
+Payloads that fail validation are routed to `fraud.transactions.categorized.v1.dlt`
+without stalling the partition. A real upstream categorization service only has to
+publish to that topic/key/schema — the engine side needs no changes (topic names are
+configurable via `fraud.kafka.*`). Flag notifications go out on
+`fraud.flags.raised.v1`, also keyed by `customerId`, with an `idempotency-key` header
+carrying the `evaluationId`.
+
 ## Mock producer
 
 `tools/mock-producer/` generates realistic events (including injected velocity-burst,
@@ -198,7 +214,38 @@ available in-app via the `mock-producer` profile (rate/customers via
 
 ## Known limitations
 
-No table partitioning yet (ADR 0003); the upstream categorization service is mocked;
-single-region, single-database. Flag publishing uses a transactional outbox (ADR 0004) with
-at-least-once semantics — consumers must dedupe on `evaluationId`. No ML scoring,
-case-management workflow, or multi-tenancy.
+**Handled / mitigated**
+
+- **Unbounded table growth** — nightly retention (`RetentionCleanup`): `processed_event`
+  and published `flag_outbox` rows older than 7 days are pruned; transactions (with
+  cascaded evaluations/flags) older than `fraud.engine.retention.transaction-days`
+  (default **365**, env `FRAUD_RETENTION_TRANSACTION_DAYS`, `0` disables) are deleted in
+  bounded batches. Trade-off: replay only covers the retention window.
+- **Outbound duplicates** — flag publishing is at-least-once via the transactional
+  outbox (ADR 0004): a crash between publishing and marking the outbox row (or two
+  instances racing the relay) can re-send. **Consumers must dedupe on `evaluationId`**
+  (payload field and `idempotency-key` Kafka header) within their retention window.
+- **Scale-out of the app tier** — instances are stateless, share one Kafka consumer
+  group (scale ≤ partition count, currently 6), and pick up rule changes via the
+  30 s registry poll. DB pool size is env-tunable (`DB_POOL_MAX`, `DB_POOL_MIN_IDLE`,
+  `DB_POOL_TIMEOUT_MS`).
+
+**Remaining limitations**
+
+- **No declarative partitioning.** The current strategy is retention + indexing
+  (ADR 0003). Naive monthly `RANGE` partitioning is *not* a drop-in: Postgres requires
+  unique indexes on partitioned tables to include the partition key, which conflicts
+  with this schema's `UNIQUE(external_id)` and `UNIQUE(transaction_id, ruleset_version)`
+  idempotency keys. Hash partitioning by the id columns would satisfy the constraints
+  but gives no time-based pruning. Adopting partitioning means redesigning those keys
+  (or accepting the caveat) — deliberately deferred, with retention as the interim answer.
+  Note full-window aggregates (e.g. `GET /rules` hit stats) slow down as tables grow.
+- **Single database primary, single region.** Read APIs hit the primary; there is no
+  read-replica routing or multi-region active-active. In production, run Postgres as a
+  managed HA service (Multi-AZ / Patroni) and spread app instances across AZs.
+- **Upstream is simulated in this repo.** No real categorization service is included;
+  the contract above (`tools/upstream/transaction-event.v1.schema.json`) plus the mock
+  producer are the reference implementation to build/point a real producer against.
+
+**Out of scope by design** (per the build guide §1): ML scoring/model serving,
+case-management workflow (assignment, queues, SLAs), and multi-tenancy.
