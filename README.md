@@ -21,6 +21,14 @@ All host ports default into the 10000–19999 range (app 11080, Postgres 15432, 
 Kafka UI 10089, Keycloak 18180). Remap Postgres with e.g. `POSTGRES_PORT=15433 docker compose up -d --wait`
 (the app picks the same port up via `POSTGRES_PORT` in its datasource URL).
 
+**Resource budget** (`compose.yaml`): services carry lean caps so the stack fits a small
+dev VM — Postgres 256m/1 cpu (tuned `shared_buffers=32MB`, `max_connections=50`), Kafka
+768m/2 cpu (heap `-Xmx512m`, 2 network/IO threads, 64MB segments, 24h retention),
+Kafka UI 384m, Keycloak 768m (profile `secure`), Ollama 1280m/2 cpu (profile `ai`, one
+model, ctx 2048), one-shot init jobs 128m. Nominal worst case with everything up is
+~3.1 GiB; on a ~4 GiB VM, stop Kafka UI/Keycloak when idle. Measured idle after tuning:
+Postgres ~18 MiB, Kafka ~320 MiB.
+
 ## Architecture
 
 Hexagonal layers in one Maven module, enforced by ArchUnit (`domain` → pure Java only;
