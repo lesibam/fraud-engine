@@ -1,0 +1,139 @@
+name: Performance (k6)
+
+# Independently executable k6 performance tests (tools/performance).
+# Manual only. NEVER defaults to a production target:
+#   target=local    -> starts the app locally on the runner (default)
+#   target=external -> uses the base_url input; production-looking URLs are rejected.
+# No deployment or publishing steps.
+
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: k6 script to run
+        type: choice
+        options: [evaluations.js, flags-read.js]
+        default: evaluations.js
+        required: true
+      scenario:
+        description: Scenario defined in the script (lib.js validates the name)
+        type: choice
+        options: [smoke, load, stress]
+        default: smoke
+        required: true
+      target:
+        description: Where to point the load — local runner stack vs external test environment
+        type: choice
+        options: [local, external]
+        default: local
+        required: true
+      base_url:
+        description: "External target base URL (required only when target=external), e.g. https://perf.test.example — never production"
+        type: string
+        default: ''
+        required: false
+
+permissions:
+  contents: read
+
+# Performance runs are deliberate; don't cancel them mid-flight.
+concurrency:
+  group: performance-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Pinned k6 release (matches the version the scripts were validated with).
+  K6_IMAGE: grafana/k6:2.4.0
+
+jobs:
+  k6:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Resolve and validate target configuration
+        id: target
+        run: |
+          if [ "${{ inputs.target }}" = "external" ]; then
+            URL="${{ inputs.base_url }}"
+            if [ -z "$URL" ]; then
+              echo "::error::target=external requires base_url input (a non-production test environment)." >&2
+              exit 1
+            fi
+            case "$(echo "$URL" | tr '[:upper:]' '[:lower:]')" in
+              *prod*|*production*)
+                echo "::error::Refusing to run load tests against a production-looking URL: $URL" >&2
+                exit 1 ;;
+            esac
+            echo "base_url=$URL" >> "$GITHUB_OUTPUT"
+            echo "mode=external" >> "$GITHUB_OUTPUT"
+          else
+            echo "base_url=http://localhost:8080" >> "$GITHUB_OUTPUT"
+            echo "mode=local (app started on this runner)" >> "$GITHUB_OUTPUT"
+          fi
+          echo "script=${{ inputs.script }} scenario=${{ inputs.scenario }} target=${{ inputs.target }}"
+
+      - name: Set up Java 25 (Temurin) with Maven cache
+        if: inputs.target == 'local'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Start Postgres and Kafka (Docker Compose)
+        if: inputs.target == 'local'
+        run: docker compose up -d --wait postgres kafka kafka-init
+
+      - name: Build and start backend (local target only)
+        if: inputs.target == 'local'
+        run: |
+          ./mvnw --batch-mode --no-transfer-progress -DskipTests package
+          nohup java -jar target/fraud-engine-1.0.0-SNAPSHOT.jar \
+            --spring.profiles.active=local > app.log 2>&1 &
+          echo $! > app.pid
+          for i in $(seq 1 60); do
+            if curl -sf http://localhost:8080/actuator/health >/dev/null; then
+              echo "backend healthy after ${i} attempt(s)"; exit 0;
+            fi
+            sleep 3
+          done
+          echo "backend did not become healthy within 180s" >&2
+          tail -100 app.log >&2 || true
+          exit 1
+
+      - name: Upload backend log on startup failure
+        if: failure() && inputs.target == 'local'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-startup-log-${{ github.run_id }}
+          path: app.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Run k6 (${{ inputs.script }}, scenario=${{ inputs.scenario }})
+        run: |
+          docker run --rm --network host \
+            -v "$PWD/tools/performance:/scripts" -w /scripts \
+            -e BASE_URL="${{ steps.target.outputs.base_url }}" \
+            -e SCENARIO="${{ inputs.scenario }}" \
+            "$K6_IMAGE" run \
+              --summary-export "/scripts/perf-summary.json" \
+              "${{ inputs.script }}"
+
+      - name: Upload k6 summary results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: k6-${{ inputs.script }}-${{ inputs.scenario }}-${{ github.run_id }}
+          path: tools/performance/perf-summary.json
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Stop backend and infrastructure
+        if: always() && inputs.target == 'local'
+        run: |
+          kill "$(cat app.pid)" 2>/dev/null || true
+          docker compose down -v || true

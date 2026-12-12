@@ -84,6 +84,48 @@ mvn spring-boot:run -Dspring-boot.run.profiles=secure
 
 Scopes: `fraud:read`, `fraud:write`, `fraud:admin`. The `local` profile (default) disables auth.
 
+## CI pipelines (GitHub Actions)
+
+Build/test/validation only — **no deployment, image publishing, or releases**.
+All workflows run with least-privilege `contents: read`; third-party actions are
+pinned to full commit SHAs.
+
+| Workflow | Trigger | What it does |
+|---|---|---|
+| `ci.yml` | push/PR to `main`/`develop`, manual | Temurin JDK 25 + `./mvnw verify` (compile, enforcer, unit + integration tests via Surefire/Failsafe/Testcontainers, JaCoCo ≥90% domain gate); uploads Surefire/Failsafe reports + JaCoCo HTML |
+| `e2e.yml` | manual (browser choice: chromium/firefox/webkit), PRs touching UI/adapter-in | Compose Postgres+Kafka, builds & starts the jar, bounded health-check wait, Playwright suite (`tools/e2e`); uploads HTML report + traces/screenshots on failure |
+| `performance.yml` | manual only | k6 (`grafana/k6:2.4.0` pinned) against `tools/performance` scripts with scenario input (`smoke`/`load`/`stress`); `local` target boots the stack on the runner, `external` requires an explicit non-production `base_url` (production-looking URLs are rejected); uploads the k6 summary JSON |
+
+No secrets are required by any workflow. To target an external performance
+environment later, pass it via the `base_url` input (keep credentials, if ever
+needed, in GitHub Secrets/environment variables — never in workflow inputs).
+
+Run manually:
+
+```bash
+gh workflow run ci.yml
+gh workflow run e2e.yml -f browser=chromium
+gh workflow run performance.yml -f script=evaluations.js -f scenario=smoke -f target=local
+```
+
+Local equivalents:
+
+```bash
+./mvnw verify                                   # all Maven tests (unit + ITs) + coverage gate
+./mvnw test                                     # unit/slice tests only
+./mvnw test -Dtest=PersistenceAdapterTest       # one class (Testcontainers needs Docker)
+(cd tools/e2e && npm ci && npx playwright install chromium && npm test)   # app must be running
+(cd tools/performance && ./run.sh evaluations.js smoke)                    # app must be running
+```
+
+Troubleshooting: integration/E2E/performance jobs need Docker (Testcontainers /
+Compose) — on Rancher Desktop hosts set
+`DOCKER_HOST=unix:///Users/mac/.rd/docker.sock TESTCONTAINERS_RYUK_DISABLED=true`.
+If port 5432 is taken locally, use `POSTGRES_PORT=15432` for Compose and
+`DB_URL=jdbc:postgresql://localhost:15432/fraud` for the app. E2E startup
+failures upload `app.log` as an artefact. Artefacts: test reports and JaCoCo
+(14 days, CI), Playwright reports/traces (14 days, E2E), k6 summaries (30 days).
+
 ## Mock producer
 
 `tools/mock-producer/` generates realistic events (including injected velocity-burst,

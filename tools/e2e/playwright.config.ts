@@ -23,7 +23,8 @@ export default defineConfig({
   reporter: process.env.CI ? 'github' : 'list',
   use: {
     baseURL,
-    trace: 'retain-on-failure',
+    trace: 'retain-on-failure', // traces only on failure (keeps CI artefacts small)
+    screenshot: 'only-on-failure',
   },
   webServer: {
     command:
