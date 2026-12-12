@@ -46,12 +46,26 @@ spring:
     openai:
       # Dummy default keeps Spring AI auto-configuration inert when the analyst
       # assistant is disabled (the default). Set a real key via OPENAI_API_KEY
-      # only together with fraud.ai.analyst.enabled=true.
+      # only together with fraud.ai.analyst.enabled=true and provider=OPENAI.
+      # Default base-url points at the local Ollama (OpenAI-compatible API) on the
+      # remapped host port 11435; set AI_BASE_URL=https://api.openai.com for real OpenAI.
+      base-url: ${AI_BASE_URL:http://localhost:11435}
       api-key: ${OPENAI_API_KEY:not-configured}
       chat:
         options:
           model: ${FRAUD_AI_MODEL:gpt-4o-mini}
           temperature: ${FRAUD_AI_TEMPERATURE:0.1}
+    ollama:
+      # Native Ollama integration. Host-run app reaches Ollama at localhost:11435
+      # (compose maps 11435 -> container 11434). When the app itself runs in a
+      # container on the same network, use OLLAMA_BASE_URL=http://ollama:11434.
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11435}
+      chat:
+        model: ${FRAUD_AI_MODEL:llama3.2:1b-instruct-q4_K_M}
+      init:
+        # Model lifecycle is owned by the ollama-init compose service; the app
+        # must never pull/check models at startup (keeps boot independent of Ollama).
+        pull-model-strategy: NEVER
 
 server:
   port: ${PORT:11080}
@@ -94,7 +108,7 @@ fraud:
         enabled: false
     analyst:
       enabled: false
-      provider: OPENAI
+      provider: ${FRAUD_AI_PROVIDER:OLLAMA}
       model: ${FRAUD_AI_MODEL:}
       temperature: 0.1
       max-tokens: 1500

@@ -218,7 +218,7 @@ incrementally behind ports, per the staged roadmap:
 | 3 Offline GBM pilot | ⏳ pending labeled data | Train XGBoost/LightGBM offline on exported features + outcomes; chronological split; precision@k vs rules |
 | 4 ML adapter | ✅ plumbing (no artifact) | `ModelScorerPort` + ONNX Runtime adapter (`adapter.out.ml`); loads `fraud.ai.ml.model-path` at startup, rejects schema/version mismatches, enforces timeout, fail-open. No model ships in this repo yet — SHADOW mode therefore records nothing until an artifact is configured |
 | 5 Decision integration | ✅ policy implemented, gated OFF | `DecisionAggregator`: rules keep blocking authority; ML only adjusts inside the REVIEW band (configurable) using calibrated combination — never additive. My `ACTIVE` requires offline validation first |
-| 6 Analyst copilot | ✅ adapter (disabled by default) | Spring AI `ChatClient` adapter behind `AnalystAssistantPort`, structured `FraudCaseSummary` output, persisted separately from decisions; `POST /api/v1/fraud/evaluations/{id}/analyst-summary` → 503 while disabled. Advisory only — cannot change decisions; prompt-injection-guarded system prompt |
+| 6 Analyst copilot | ✅ adapter (disabled by default) | Spring AI `ChatClient` adapter behind `AnalystAssistantPort`, structured `FraudCaseSummary` output, persisted separately from decisions; `POST /api/v1/fraud/evaluations/{id}/analyst-summary` → 503 while disabled. Advisory only — cannot change decisions; prompt-injection-guarded system prompt. Provider selectable: native Ollama (default) or OpenAI (incl. Ollama's OpenAI-compatible endpoint) — see below |
 | 7 Adaptive anomaly | ⏳ port defined | `AnomalyScorerPort` + disabled stub; statistical/multivariate baselines after labels exist |
 
 **Operating modes** are independent for ML (`OFF`/`SHADOW`/`ACTIVE`) and the analyst
@@ -234,6 +234,46 @@ Spring AI auto-configuration inert otherwise).
 (`ml_score` table) with model/feature-schema/scoring-config versions — but only when ML
 actually scored. With ML `OFF` no row is written and evaluations carry no ML imprint,
 preserving exact backward compatibility. SHADOW scores never affect decisions.
+
+### Analyst provider: Ollama (local) or OpenAI
+
+The analyst assistant talks to an LLM through Spring AI. Two providers are wired —
+`fraud.ai.analyst.provider` (`OPENAI`|`OLLAMA`, env `FRAUD_AI_PROVIDER`, default
+`OLLAMA`) selects the `ChatModel` bean (`ollamaChatModel` / `openAiChatModel`); both
+starters are on the classpath but only the selected one's bean is used, and neither is
+invoked while the analyst is disabled.
+
+**Ports (the whole point of this section):** Ollama listens on **11434 inside its
+container**; Compose publishes it on the host as **11435** (`127.0.0.1:11435:11434`),
+so a default Ollama install on the same host (11434) doesn't clash. Host port 11434 is
+never required by this project.
+
+```bash
+docker compose --profile ai up -d ollama ollama-init   # init pulls ${OLLAMA_MODEL:-llama3.2:1b-instruct-q4_K_M} once
+curl localhost:11435/api/tags                          # host-side check (11435, not 11434)
+```
+
+Networking depends on where the app runs:
+
+| App location | OpenAI-compatible base-url (`AI_BASE_URL`) | Native Ollama base-url (`OLLAMA_BASE_URL`) |
+|---|---|---|
+| On the host (`java -jar`, IDE) | `http://localhost:11435` (default) | `http://localhost:11435` (default) |
+| In Docker, same Compose network | `http://ollama:11434` | `http://ollama:11434` |
+
+Container-to-container traffic always uses the **internal** port (11434) and the service
+name — never the host port. The `ollama-init` service likewise pulls via
+`OLLAMA_HOST=http://ollama:11434`. Model lifecycle is owned by that init service:
+`spring.ai.ollama.init.pull-model-strategy: NEVER`, so app startup never blocks on or
+requires Ollama. To use real OpenAI instead: `FRAUD_AI_PROVIDER=OPENAI`,
+`OPENAI_API_KEY=…`, `AI_BASE_URL=https://api.openai.com`.
+
+Then enable the analyst (runtime toggle, no restart):
+
+```bash
+curl -X PUT localhost:11080/api/v1/admin/ai-config \
+  -H 'Content-Type: application/json' -d '{"analystEnabled":true}'
+curl -X POST localhost:11080/api/v1/fraud/evaluations/<evaluationId>/analyst-summary
+```
 
 ## Design records
 

@@ -258,11 +258,14 @@ public class RuleEngineConfig {
             AiConfigurationProvider aiProvider,
             EvaluationMetricsPort metrics, Clock clock,
             com.druzod.fraud.engine.config.properties.FraudAiProperties aiProps,
-            com.druzod.fraud.engine.application.engine.IdGenerator idGenerator) {
+            com.druzod.fraud.engine.application.engine.IdGenerator idGenerator,
+            @org.springframework.beans.factory.annotation.Value("${spring.ai.ollama.chat.model:llama3.2:1b-instruct-q4_K_M}") String ollamaModel,
+            @org.springframework.beans.factory.annotation.Value("${spring.ai.openai.chat.options.model:gpt-4o-mini}") String openAiModel) {
+        String model = aiProps.analyst().model().isBlank()
+                ? ("OLLAMA".equalsIgnoreCase(aiProps.analyst().provider()) ? ollamaModel : openAiModel)
+                : aiProps.analyst().model();
         return new GenerateAnalystSummaryUseCaseImpl(assistant, summaries, evaluations, aiProvider,
-                metrics, clock, aiProps.analyst().provider(),
-                aiProps.analyst().model().isBlank() ? "gpt-4o-mini" : aiProps.analyst().model(),
-                idGenerator);
+                metrics, clock, aiProps.analyst().provider(), model, idGenerator);
     }
 
     @Bean

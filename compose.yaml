@@ -71,6 +71,36 @@ services:
     ports:
       - "10089:8080"
 
+  # Local LLM for the Spring AI analyst assistant (Stage 6). Host port 11435 maps to
+  # Ollama's container port 11434 — 11435 avoids clashing with a default Ollama install
+  # on the host. Loopback-only bind. Start with: docker compose --profile ai up -d ollama
+  ollama:
+    image: ollama/ollama
+    profiles: ["ai"]
+    container_name: local-ollama
+    ports:
+      - "127.0.0.1:11435:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+
+  # One-shot model pull against the INTERNAL endpoint (container-to-container uses
+  # port 11434, never the host port). Model overridable via OLLAMA_MODEL.
+  ollama-init:
+    image: ollama/ollama
+    profiles: ["ai"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+    entrypoint: ["sh", "-c"]
+    command:
+      - 'OLLAMA_HOST=http://ollama:11434 ollama pull ${OLLAMA_MODEL:-llama3.2:1b-instruct-q4_K_M}'
+
   keycloak:
     image: quay.io/keycloak/keycloak:26.3
     profiles: ["secure"]
@@ -90,3 +120,4 @@ services:
 
 volumes:
   pgdata:
+  ollama_data:
