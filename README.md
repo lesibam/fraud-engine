@@ -126,6 +126,57 @@ If port 5432 is taken locally, use `POSTGRES_PORT=15432` for Compose and
 failures upload `app.log` as an artefact. Artefacts: test reports and JaCoCo
 (14 days, CI), Playwright reports/traces (14 days, E2E), k6 summaries (30 days).
 
+## End-to-end run script
+
+`tools/scripts/run-e2e.sh` brings the whole system up (or reuses what's already
+running) and smoke-tests it end to end — the fastest "does it all work?" check
+after a fresh clone or a big change, and the local equivalent of the CI
+pipelines above.
+
+```bash
+tools/scripts/run-e2e.sh                      # infra + app + smoke, then stops the app it started
+POSTGRES_PORT=15432 tools/scripts/run-e2e.sh  # if host port 5432 is already taken
+tools/scripts/run-e2e.sh --build              # force a Maven rebuild first
+tools/scripts/run-e2e.sh --keep-running       # leave the app up afterwards (UI on :8080)
+tools/scripts/run-e2e.sh --down               # also tear down Compose volumes at the end
+tools/scripts/run-e2e.sh --skip-kafka         # skip the Kafka produce/idempotency check
+```
+
+**How it works**
+
+1. **Prerequisites** — requires Docker (with Compose), `curl`, `python3` (JSON
+   assertions), and JDK 25. If your default `java` is older and Homebrew's
+   `openjdk@25` exists, the script exports it as `JAVA_HOME` automatically.
+2. **Infrastructure** — `docker compose up -d --wait postgres kafka kafka-init`
+   (idempotent: already-running containers are reused). Host Postgres port is
+   `$POSTGRES_PORT` (default 5432); Kafka topic creation is handled by the
+   `kafka-init` service in `compose.yaml`.
+3. **Build** — uses the existing `target/fraud-engine-1.0.0-SNAPSHOT.jar`; pass
+   `--build` to repackage with `./mvnw -DskipTests package` first.
+4. **App startup** — if something already answers `GET /actuator/health` on
+   `BASE_URL` (default `http://localhost:8080`), it's reused and *never stopped*
+   by the script. Otherwise the jar is started (`--spring.profiles.active=local`,
+   default) with logs going to `$APP_LOG` (default `$TMPDIR/fraud-engine-app.log`)
+   and the script polls the health endpoint with a bounded budget
+   (`APP_WAIT_SECONDS`, default 120) — no fixed sleeps. Startup failure dumps
+   the log tail and exits non-zero.
+5. **Smoke checks** (any failure exits 1 immediately):
+   health is `UP` → benign REST evaluation is `ALLOW` → flagged evaluation
+   (KP + 30,000 ZAR) is `BLOCK` with a blocklist flag → flags search finds it →
+   `GET /flags/{id}` returns it → `GET /rules` lists ≥8 rules → a real Kafka
+   event keyed by `customerId` is evaluated exactly once even when produced
+   twice (duplicate `eventId`) → operator UI page serves the three panels →
+   Prometheus exposes `fraud_rule_evaluations` and `fraud_evaluation_duration`.
+6. **Cleanup (trap on exit)** — stops the app *only if the script started it*
+   (unless `--keep-running`), removes its temp dir, and leaves infrastructure
+   running unless `--down` (`docker compose down -v`) was passed.
+
+Env vars: `BASE_URL`, `POSTGRES_PORT`, `DB_URL` (overrides the derived JDBC URL),
+`APP_PROFILE`, `APP_WAIT_SECONDS`, `KAFKA_WAIT_SECONDS` (default 45), `APP_LOG`.
+Typical problems it surfaces clearly: port 5432/8080 already bound by something
+else (set `POSTGRES_PORT`, or stop/reuse on `BASE_URL`), Docker daemon down,
+wrong JDK (`JAVA_HOME` must point at 25). Exit code 0 = all checks passed.
+
 ## Mock producer
 
 `tools/mock-producer/` generates realistic events (including injected velocity-burst,
