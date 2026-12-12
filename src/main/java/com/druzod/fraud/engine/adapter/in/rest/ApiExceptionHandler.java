@@ -110,6 +110,16 @@ public class ApiExceptionHandler {
         return problem;
     }
 
+    /** Analyst-assistant provider failures (Stage 6): the fraud engine itself is unaffected. */
+    @ExceptionHandler(IllegalStateException.class)
+    public ProblemDetail handleBadGateway(IllegalStateException ex) {
+        log.warn("downstream AI provider failure: {}", ex.toString());
+        ProblemDetail problem = problem(HttpStatus.BAD_GATEWAY,
+                ex.getMessage() == null ? "Analyst assistant unavailable" : ex.getMessage());
+        problem.setTitle("Analyst assistant unavailable");
+        return problem;
+    }
+
     @ExceptionHandler(AuthenticationException.class)
     public ProblemDetail handleAuthentication(AuthenticationException ex) {
         ProblemDetail problem = problem(HttpStatus.UNAUTHORIZED, "Authentication required");
@@ -121,6 +131,14 @@ public class ApiExceptionHandler {
     public ProblemDetail handleAccessDenied(AccessDeniedException ex) {
         ProblemDetail problem = problem(HttpStatus.FORBIDDEN, "Access denied");
         problem.setTitle("Forbidden");
+        return problem;
+    }
+
+    @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+    public ProblemDetail handleResponseStatus(org.springframework.web.server.ResponseStatusException ex) {
+        ProblemDetail problem = problem(
+                org.springframework.http.HttpStatus.valueOf(ex.getStatusCode().value()),
+                ex.getReason() == null ? ex.getMessage() : ex.getReason());
         return problem;
     }
 

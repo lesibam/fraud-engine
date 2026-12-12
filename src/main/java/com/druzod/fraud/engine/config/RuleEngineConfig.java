@@ -1,10 +1,16 @@
 package com.druzod.fraud.engine.config;
 
+import com.druzod.fraud.engine.application.engine.AiConfigurationProvider;
+import com.druzod.fraud.engine.application.engine.AiConfigurationProviderImpl;
+import com.druzod.fraud.engine.application.engine.DecisionAggregator;
 import com.druzod.fraud.engine.application.engine.DecisionPolicy;
+import com.druzod.fraud.engine.application.engine.DefaultDecisionAggregator;
 import com.druzod.fraud.engine.application.engine.DefaultDecisionPolicy;
 import com.druzod.fraud.engine.application.engine.DefaultScoreAggregator;
 import com.druzod.fraud.engine.application.engine.ErrorPolicy;
 import com.druzod.fraud.engine.application.engine.EvaluationMetricsPort;
+import com.druzod.fraud.engine.application.engine.FeatureExtractor;
+import com.druzod.fraud.engine.application.engine.FeatureExtractorImpl;
 import com.druzod.fraud.engine.application.engine.HistoryLoader;
 import com.druzod.fraud.engine.application.engine.HistoryLoaderImpl;
 import com.druzod.fraud.engine.application.engine.RuleEngine;
@@ -24,8 +30,26 @@ import com.druzod.fraud.engine.application.usecase.ReplayEvaluationsUseCase;
 import com.druzod.fraud.engine.application.usecase.ReplayEvaluationsUseCaseImpl;
 import com.druzod.fraud.engine.application.usecase.SearchFlagsUseCase;
 import com.druzod.fraud.engine.application.usecase.SearchFlagsUseCaseImpl;
+import com.druzod.fraud.engine.application.usecase.ExportFeaturesUseCase;
+import com.druzod.fraud.engine.application.usecase.ExportFeaturesUseCaseImpl;
+import com.druzod.fraud.engine.application.usecase.GenerateAnalystSummaryUseCase;
+import com.druzod.fraud.engine.application.usecase.GenerateAnalystSummaryUseCaseImpl;
+import com.druzod.fraud.engine.application.usecase.ManageAiConfigUseCase;
+import com.druzod.fraud.engine.application.usecase.ManageAiConfigUseCaseImpl;
+import com.druzod.fraud.engine.application.usecase.RecordOutcomeUseCase;
+import com.druzod.fraud.engine.application.usecase.RecordOutcomeUseCaseImpl;
+import com.druzod.fraud.engine.application.usecase.RulePerformanceUseCase;
+import com.druzod.fraud.engine.application.usecase.RulePerformanceUseCaseImpl;
 import com.druzod.fraud.engine.config.properties.FraudEngineProperties;
+import com.druzod.fraud.engine.domain.model.AiConfigSnapshot;
+import com.druzod.fraud.engine.domain.model.MlMode;
+import com.druzod.fraud.engine.domain.port.AiConfigPort;
+import com.druzod.fraud.engine.domain.port.AnalystAssistantPort;
+import com.druzod.fraud.engine.domain.port.AnomalyScorerPort;
 import com.druzod.fraud.engine.domain.port.EvaluationRepositoryPort;
+import com.druzod.fraud.engine.domain.port.MlScorePort;
+import com.druzod.fraud.engine.domain.port.ModelScorerPort;
+import com.druzod.fraud.engine.domain.port.OutcomeRepositoryPort;
 import com.druzod.fraud.engine.domain.port.ProcessedEventPort;
 import com.druzod.fraud.engine.domain.port.RuleDefinitionPort;
 import com.druzod.fraud.engine.domain.port.TransactionRepositoryPort;
@@ -56,7 +80,8 @@ import java.util.List;
 @Configuration
 @EnableConfigurationProperties({
         FraudEngineProperties.class,
-        com.druzod.fraud.engine.config.properties.MockProducerProperties.class
+        com.druzod.fraud.engine.config.properties.MockProducerProperties.class,
+        com.druzod.fraud.engine.config.properties.FraudAiProperties.class
 })
 public class RuleEngineConfig {
 
@@ -113,10 +138,49 @@ public class RuleEngineConfig {
     }
 
     @Bean
+    FeatureExtractor featureExtractor() {
+        return new FeatureExtractorImpl();
+    }
+
+    @Bean
+    DecisionAggregator decisionAggregator(FraudEngineProperties properties) {
+        return new DefaultDecisionAggregator(
+                properties.decision().reviewThreshold(), properties.decision().blockThreshold());
+    }
+
+    @Bean
+    AiConfigurationProvider aiConfigurationProvider(
+            AiConfigPort aiConfigPort,
+            com.druzod.fraud.engine.config.properties.FraudAiProperties aiProps) {
+        return new AiConfigurationProviderImpl(aiConfigPort, initialAiSnapshot(aiProps));
+    }
+
+    private AiConfigSnapshot initialAiSnapshot(com.druzod.fraud.engine.config.properties.FraudAiProperties aiProps) {
+        var ml = aiProps.ml();
+        MlMode mode;
+        try {
+            mode = MlMode.valueOf(String.valueOf(ml.mode()).trim().toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            log.warn("invalid fraud.ai.ml.mode '{}' — falling back to OFF", ml.mode());
+            mode = MlMode.OFF;
+        }
+        boolean mlOn = aiProps.enabled() && ml.enabled() && mode != MlMode.OFF;
+        return new AiConfigSnapshot(
+                mlOn, mlOn ? mode : MlMode.OFF,
+                aiProps.enabled() && aiProps.analyst().enabled(),
+                ml.anomaly().enabled(),
+                ml.modelVersion(), com.druzod.fraud.engine.domain.model.FraudFeatureVector.SCHEMA_V1, 0,
+                ml.scoring().minimumConfidence(), ml.scoring().reviewBandOnly(), ml.scoring().failOpen());
+    }
+
+    @Bean
     RuleEngine ruleEngine(RuleRegistry registry, HistoryLoader historyLoader, ScoreAggregator scoreAggregator,
                           DecisionPolicy decisionPolicy, EvaluationMetricsPort metrics, Clock clock,
-                          com.druzod.fraud.engine.application.engine.IdGenerator idGenerator) {
-        return new RuleEngineImpl(registry, historyLoader, scoreAggregator, decisionPolicy, metrics, clock, idGenerator);
+                          com.druzod.fraud.engine.application.engine.IdGenerator idGenerator,
+                          FeatureExtractor featureExtractor, ModelScorerPort modelScorer,
+                          AiConfigurationProvider aiProvider, DecisionAggregator decisionAggregator) {
+        return new RuleEngineImpl(registry, historyLoader, scoreAggregator, decisionPolicy, metrics, clock,
+                idGenerator, featureExtractor, modelScorer, aiProvider, decisionAggregator);
     }
 
     @Bean
@@ -124,8 +188,8 @@ public class RuleEngineConfig {
             ProcessedEventPort processedEvents, TransactionRepositoryPort transactions,
             EvaluationRepositoryPort evaluations, RuleEngine engine,
             TransactionTemplate transactionTemplate,
-            EvaluationMetricsPort metrics) {
-        var impl = new EvaluateTransactionUseCaseImpl(processedEvents, transactions, evaluations, engine);
+            EvaluationMetricsPort metrics, MlScorePort mlScores) {
+        var impl = new EvaluateTransactionUseCaseImpl(processedEvents, transactions, evaluations, engine, mlScores);
         // Publishing is via the transactional outbox (OutboxRelay), not here.
         return new TransactionalEvaluateUseCase(impl, transactionTemplate, metrics);
     }
@@ -157,4 +221,56 @@ public class RuleEngineConfig {
         return new ReplayEvaluationsUseCaseImpl(transactions, evaluations, engine);
     }
 
+    // --- AI/ML Stage 1-6 wiring (all OFF by default; see FraudAiProperties) ---
+
+    @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean(AnalystAssistantPort.class)
+    AnalystAssistantPort disabledAnalystAssistant() {
+        return evaluation -> java.util.Optional.empty();
+    }
+
+    @Bean
+    AnomalyScorerPort disabledAnomalyScorer() {
+        return features -> java.util.Optional.empty();
+    }
+
+    @Bean
+    RecordOutcomeUseCase recordOutcomeUseCase(OutcomeRepositoryPort outcomes,
+                                               EvaluationRepositoryPort evaluations, Clock clock) {
+        return new RecordOutcomeUseCaseImpl(outcomes, evaluations, clock);
+    }
+
+    @Bean
+    RulePerformanceUseCase rulePerformanceUseCase(OutcomeRepositoryPort outcomes) {
+        return new RulePerformanceUseCaseImpl(outcomes);
+    }
+
+    @Bean
+    ManageAiConfigUseCase manageAiConfigUseCase(AiConfigurationProvider aiProvider) {
+        return new ManageAiConfigUseCaseImpl(aiProvider);
+    }
+
+    @Bean
+    GenerateAnalystSummaryUseCase generateAnalystSummaryUseCase(
+            AnalystAssistantPort assistant,
+            com.druzod.fraud.engine.domain.port.AnalystSummaryPort summaries,
+            EvaluationRepositoryPort evaluations,
+            AiConfigurationProvider aiProvider,
+            EvaluationMetricsPort metrics, Clock clock,
+            com.druzod.fraud.engine.config.properties.FraudAiProperties aiProps,
+            com.druzod.fraud.engine.application.engine.IdGenerator idGenerator) {
+        return new GenerateAnalystSummaryUseCaseImpl(assistant, summaries, evaluations, aiProvider,
+                metrics, clock, aiProps.analyst().provider(),
+                aiProps.analyst().model().isBlank() ? "gpt-4o-mini" : aiProps.analyst().model(),
+                idGenerator);
+    }
+
+    @Bean
+    ExportFeaturesUseCase exportFeaturesUseCase(TransactionRepositoryPort transactions,
+                                                EvaluationRepositoryPort evaluations,
+                                                OutcomeRepositoryPort outcomes,
+                                                HistoryLoader historyLoader,
+                                                FeatureExtractor featureExtractor) {
+        return new ExportFeaturesUseCaseImpl(transactions, evaluations, outcomes, historyLoader, featureExtractor);
+    }
 }

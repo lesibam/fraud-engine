@@ -30,7 +30,10 @@ public class SecurityConfig {
                 .authorizeHttpRequests(a -> a
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/evaluations").hasAuthority("SCOPE_fraud:write")
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/fraud/evaluations/*/outcome").hasAuthority("SCOPE_fraud:write")
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/fraud/evaluations/*/analyst-summary").hasAuthority("SCOPE_fraud:write")
                         .requestMatchers(org.springframework.http.HttpMethod.PUT, "/api/v1/rules/**").hasAuthority("SCOPE_fraud:admin")
+                        .requestMatchers(org.springframework.http.HttpMethod.PUT, "/api/v1/admin/ai-config").hasAuthority("SCOPE_fraud:admin")
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/replay").hasAuthority("SCOPE_fraud:admin")
                         .requestMatchers("/api/v1/**").hasAuthority("SCOPE_fraud:read")
                         .anyRequest().permitAll())

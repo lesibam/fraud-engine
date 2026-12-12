@@ -247,7 +247,7 @@ function renderEvaluation(data) {
   const head = el("p", `Decision: ${data.decision} · Total score: ${data.totalScore} / 100`);
   head.style.fontWeight = "700";
   wrap.appendChild(head);
-  wrap.appendChild(el("p", `transaction ${data.transactionId || "—"} · ruleset ${data.rulesetVersion || "—"} · evaluated ${fmtTime(data.evaluatedAt)} · ${data.durationMillis ?? "—"} ms${data.outcome ? " · outcome " + data.outcome : ""}`));
+  wrap.appendChild(el("p", `evaluation ${data.evaluationId || "—"} · transaction ${data.transactionId || "—"} · ruleset ${data.rulesetVersion || "—"} · evaluated ${fmtTime(data.evaluatedAt)} · ${data.durationMillis ?? "—"} ms${data.outcome ? " · outcome " + data.outcome : ""}`));
 
   const flags = Array.isArray(data.flags) ? data.flags : [];
   if (!flags.length) {
@@ -312,10 +312,71 @@ async function submitTransaction(ev) {
   }
 }
 
+/* ---------------- Panel 4: record outcome (Stage 1) ---------------- */
+function renderOutcome(data) {
+  const box = $("outcome-result");
+  box.replaceChildren();
+  const wrap = el("div", null, "result-box");
+  wrap.appendChild(el("p",
+    `Outcome ${data.outcome} (v${data.version}) · by ${data.recordedBy} via ${data.source} · ${fmtTime(data.recordedAt)} · status ${data.status || "RECORDED"}`));
+  if (data.dispositionReason) wrap.appendChild(el("p", "Reason: " + data.dispositionReason));
+  box.appendChild(wrap);
+}
+
+async function submitOutcome(ev) {
+  ev.preventDefault();
+  const form = ev.currentTarget;
+  if (!form.reportValidity()) return;
+  const box = $("outcome-result");
+  box.replaceChildren();
+  const btn = $("outcome-submit");
+  btn.disabled = true;
+  const evaluationId = $("o-evaluationId").value.trim();
+  try {
+    const data = await fetchJson(`/api/v1/fraud/evaluations/${encodeURIComponent(evaluationId)}/outcome`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        outcome: $("o-outcome").value,
+        reason: $("o-reason").value.trim() || null,
+        source: $("o-source").value.trim().toUpperCase(),
+      }),
+    });
+    renderOutcome(data);
+  } catch (err) {
+    const wrap = el("div", null, "error-box");
+    wrap.setAttribute("role", "alert");
+    wrap.appendChild(el("p", "Recording failed: " + err.message));
+    box.appendChild(wrap);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function loadCurrentOutcome() {
+  const box = $("outcome-result");
+  box.replaceChildren();
+  const evaluationId = $("o-evaluationId").value.trim();
+  if (!evaluationId) {
+    box.appendChild(el("p", "Enter an evaluation ID first."));
+    return;
+  }
+  try {
+    renderOutcome(await fetchJson(`/api/v1/fraud/evaluations/${encodeURIComponent(evaluationId)}/outcome`));
+  } catch (err) {
+    const wrap = el("div", null, "error-box");
+    wrap.setAttribute("role", "alert");
+    wrap.appendChild(el("p", "No disposition loaded: " + err.message));
+    box.appendChild(wrap);
+  }
+}
+
 /* ---------------- init ---------------- */
 $("f-externalId").value = newExternalId();
 $("f-occurredAt").value = defaultOccurredAt();
 $("tx-form").addEventListener("submit", submitTransaction);
+$("outcome-form").addEventListener("submit", submitOutcome);
+$("outcome-load").addEventListener("click", loadCurrentOutcome);
 loadFlags();
 loadRules();
 setInterval(loadFlags, 3000);

@@ -110,7 +110,9 @@ class ReplayAndLoadTest {
         HistoryLoader loader = (c, at, s, subject, curr) -> SnapshotCustomerHistory.empty(at, curr);
         var engine = new RuleEngineImpl(registry, loader, new DefaultScoreAggregator(),
                 new DefaultDecisionPolicy(30, 70, ErrorPolicy.FAIL_OPEN),
-                EvaluationMetricsPort.noop(), Clock.fixed(T, ZoneOffset.UTC), () -> com.github.f4b6a3.uuid.UuidCreator.getTimeOrderedEpoch());
+                EvaluationMetricsPort.noop(), Clock.fixed(T, ZoneOffset.UTC), () -> com.github.f4b6a3.uuid.UuidCreator.getTimeOrderedEpoch(),
+                new FeatureExtractorImpl(), (f, v) -> java.util.Optional.empty(), null,
+                new DefaultDecisionAggregator(30, 70));
         int n = 3000;
         long start = System.nanoTime();
         for (int i = 0; i < n; i++) {

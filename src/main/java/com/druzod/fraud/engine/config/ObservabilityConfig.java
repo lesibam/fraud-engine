@@ -61,6 +61,21 @@ public class ObservabilityConfig {
         }
 
         @Override
+        public void modelScored(String mode) {
+            registry.counter("fraud.model.evaluations", "mode", mode).increment();
+        }
+
+        @Override
+        public void modelFailure() {
+            registry.counter("fraud.model.failures").increment();
+        }
+
+        @Override
+        public void analystSummaryGenerated(String provider) {
+            registry.counter("fraud.ai.analyst.summaries", "provider", provider).increment();
+        }
+
+        @Override
         public void rulesetVersion(String version) {
             String previous = currentVersion.getAndSet(version);
             if (!previous.equals(version)) {

@@ -111,6 +111,38 @@
     </form>
     <div id="tx-result" aria-live="polite" aria-atomic="false"></div>
   </section>
+
+  <section aria-labelledby="outcome-h">
+    <h2 id="outcome-h">Record outcome</h2>
+    <p class="hint">Record the confirmed disposition for an evaluation — these labels train and validate ML models. Corrections append a new version; history is preserved.</p>
+    <form id="outcome-form" novalidate>
+      <div class="field">
+        <label for="o-evaluationId">Evaluation ID</label>
+        <input id="o-evaluationId" name="evaluationId" required autocomplete="off" placeholder="from a Test-a-transaction result above">
+      </div>
+      <div class="field">
+        <label for="o-outcome">Outcome</label>
+        <select id="o-outcome" name="outcome" required>
+          <option value="CONFIRMED_FRAUD">Confirmed fraud</option>
+          <option value="LEGITIMATE">Legitimate</option>
+          <option value="INCONCLUSIVE">Inconclusive</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="o-reason">Reason (optional)</label>
+        <input id="o-reason" name="reason" maxlength="2000" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="o-source">Source</label>
+        <input id="o-source" name="source" required maxlength="30" pattern="[A-Z0-9_]{1,30}" value="MANUAL" autocomplete="off">
+      </div>
+      <div class="field actions">
+        <button type="submit" id="outcome-submit">Record outcome</button>
+        <button type="button" id="outcome-load">Show current disposition</button>
+      </div>
+    </form>
+    <div id="outcome-result" aria-live="polite" aria-atomic="false"></div>
+  </section>
 </main>
 
 <script src="/app.js" defer></script>

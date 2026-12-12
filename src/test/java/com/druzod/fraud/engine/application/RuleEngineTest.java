@@ -54,7 +54,9 @@ class RuleEngineTest {
         HistoryLoader loader = (c, at, s, subject, curr) -> SnapshotCustomerHistory.empty(at, curr);
         return new RuleEngineImpl(registry, loader, new DefaultScoreAggregator(),
                 new DefaultDecisionPolicy(30, 70, policy), EvaluationMetricsPort.noop(),
-                Clock.fixed(T0, ZoneOffset.UTC), () -> com.github.f4b6a3.uuid.UuidCreator.getTimeOrderedEpoch());
+                Clock.fixed(T0, ZoneOffset.UTC), () -> com.github.f4b6a3.uuid.UuidCreator.getTimeOrderedEpoch(),
+                new FeatureExtractorImpl(), (f, v) -> java.util.Optional.empty(), null,
+                new DefaultDecisionAggregator(30, 70));
     }
 
     private RuleDefinition def(String id, RuleMode mode) {

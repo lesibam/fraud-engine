@@ -212,6 +212,15 @@ assert "flags search finds the blocklist flag" test -n "$FLAG_ID"
 curl -sf "$BASE_URL/api/v1/flags/$FLAG_ID" -o "$TMP/flag.json"
 assert "GET /flags/{id} returns the flag" test "$(json_get "$TMP/flag.json" "d.get('ruleId')")" = "blocklist"
 
+log "smoke: outcome capture records a disposition for the flagged evaluation (Stage 1)"
+EVAL_ID="$(json_get "$TMP/block.json" "d.get('evaluationId')")"
+curl -sf -X POST "$BASE_URL/api/v1/fraud/evaluations/$EVAL_ID/outcome" \
+  -H 'Content-Type: application/json' \
+  -d '{"outcome":"CONFIRMED_FRAUD","reason":"smoke test disposition","source":"SMOKE"}' -o "$TMP/outcome.json"
+assert "POST outcome recorded" test "$(json_get "$TMP/outcome.json" "d.get('status')")" = "RECORDED"
+curl -sf "$BASE_URL/api/v1/fraud/evaluations/$EVAL_ID/outcome" -o "$TMP/outcome-latest.json"
+assert "GET latest outcome is CONFIRMED_FRAUD" test "$(json_get "$TMP/outcome-latest.json" "d.get('outcome')")" = "CONFIRMED_FRAUD"
+
 log "smoke: rules admin lists the 8 seeded rules"
 curl -sf "$BASE_URL/api/v1/rules" -o "$TMP/rules.json"
 RULE_COUNT="$(json_get "$TMP/rules.json" "len(d)")"

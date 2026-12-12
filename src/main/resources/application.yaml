@@ -42,6 +42,16 @@ spring:
     listener:
       ack-mode: manual
       missing-topics-fatal: false
+  ai:
+    openai:
+      # Dummy default keeps Spring AI auto-configuration inert when the analyst
+      # assistant is disabled (the default). Set a real key via OPENAI_API_KEY
+      # only together with fraud.ai.analyst.enabled=true.
+      api-key: ${OPENAI_API_KEY:not-configured}
+      chat:
+        options:
+          model: ${FRAUD_AI_MODEL:gpt-4o-mini}
+          temperature: ${FRAUD_AI_TEMPERATURE:0.1}
 
 server:
   port: ${PORT:11080}
@@ -67,6 +77,31 @@ management:
         fraud.evaluation.duration: true
 
 fraud:
+  ai:
+    enabled: false
+    ml:
+      enabled: false
+      mode: "OFF"
+      model-provider: ONNX
+      model-version: "none"
+      model-path: ${FRAUD_AI_MODEL_PATH:}
+      timeout-ms: 10
+      scoring:
+        minimum-confidence: 0.70
+        review-band-only: true
+        fail-open: true
+      anomaly:
+        enabled: false
+    analyst:
+      enabled: false
+      provider: OPENAI
+      model: ${FRAUD_AI_MODEL:}
+      temperature: 0.1
+      max-tokens: 1500
+    outcome-capture:
+      enabled: true
+    recommendations:
+      enabled: false
   engine:
     decision:
       review-threshold: 30

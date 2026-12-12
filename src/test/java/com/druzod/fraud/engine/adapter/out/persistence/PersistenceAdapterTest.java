@@ -3,6 +3,9 @@ package com.druzod.fraud.engine.adapter.out.persistence;
 import com.druzod.fraud.engine.adapter.out.persistence.adapter.EvaluationPersistenceAdapter;
 import com.druzod.fraud.engine.adapter.out.persistence.adapter.ProcessedEventPersistenceAdapter;
 import com.druzod.fraud.engine.adapter.out.persistence.adapter.RuleDefinitionPersistenceAdapter;
+import com.druzod.fraud.engine.adapter.out.persistence.adapter.AiConfigPersistenceAdapter;
+import com.druzod.fraud.engine.adapter.out.persistence.adapter.MlScorePersistenceAdapter;
+import com.druzod.fraud.engine.adapter.out.persistence.adapter.OutcomePersistenceAdapter;
 import com.druzod.fraud.engine.adapter.out.persistence.adapter.TransactionPersistenceAdapter;
 import com.druzod.fraud.engine.domain.model.Channel;
 import com.druzod.fraud.engine.domain.model.CountryCode;
@@ -102,7 +105,8 @@ class PersistenceAdapterTest {
     @org.springframework.data.jpa.repository.config.EnableJpaRepositories(
             basePackages = "com.druzod.fraud.engine.adapter.out.persistence.repository")
     @Import({TransactionPersistenceAdapter.class, EvaluationPersistenceAdapter.class,
-            RuleDefinitionPersistenceAdapter.class, ProcessedEventPersistenceAdapter.class})
+            RuleDefinitionPersistenceAdapter.class, ProcessedEventPersistenceAdapter.class,
+            OutcomePersistenceAdapter.class, AiConfigPersistenceAdapter.class, MlScorePersistenceAdapter.class})
     static class PersistenceTestApplication {
     }
 
@@ -121,6 +125,12 @@ class PersistenceAdapterTest {
     RuleDefinitionPort ruleDefinitionPort;
     @Autowired
     ProcessedEventPort processedEventPort;
+    @Autowired
+    com.druzod.fraud.engine.domain.port.OutcomeRepositoryPort outcomeRepository;
+    @Autowired
+    com.druzod.fraud.engine.domain.port.AiConfigPort aiConfigPort;
+    @Autowired
+    com.druzod.fraud.engine.domain.port.MlScorePort mlScorePort;
     @Autowired
     DataSource dataSource;
 
@@ -559,5 +569,77 @@ class PersistenceAdapterTest {
                 RuleMode.ACTIVE, Map.of(), "tester"))
                 .isInstanceOf(NoSuchElementException.class);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM rule_definition_audit", Integer.class)).isZero();
+    }
+
+    // ---------- outcomes / AI config / ML score (Stages 1+4) ----------
+
+    @Test
+    void outcomeAppendVersionsCorrectionsAndRulePerformance() {
+        var now = nowMillis();
+        var tx = txn(UUID.randomUUID(), "EXT-OUT-1", "CUST-O", now.minusSeconds(30));
+        transactionRepository.saveIfAbsent(tx);
+        var eval = evaluation(tx.id(), "CUST-O", "rs-A", Decision.BLOCK, 80,
+                List.of(flag("velocity-count", Severity.MEDIUM, false)), List.of(), now);
+        evaluationRepository.save(eval);
+
+        var v1 = outcomeRepository.append(new com.druzod.fraud.engine.domain.model.EvaluationOutcome(
+                UUID.randomUUID(), eval.id().value(), tx.id(),
+                com.druzod.fraud.engine.domain.model.FraudOutcome.INCONCLUSIVE, null, "analyst-1", now, "MANUAL", 1));
+        assertThat(v1.version()).isEqualTo(1);
+        var v2 = outcomeRepository.append(new com.druzod.fraud.engine.domain.model.EvaluationOutcome(
+                UUID.randomUUID(), eval.id().value(), tx.id(),
+                com.druzod.fraud.engine.domain.model.FraudOutcome.CONFIRMED_FRAUD, "chargeback CB-1", "analyst-1", now.plusSeconds(10), "CHARGEBACK", 1));
+        assertThat(v2.version()).isEqualTo(2);
+
+        assertThat(outcomeRepository.latestByEvaluationId(eval.id().value()).orElseThrow().outcome())
+                .isEqualTo(com.druzod.fraud.engine.domain.model.FraudOutcome.CONFIRMED_FRAUD);
+        assertThat(outcomeRepository.historyByEvaluationId(eval.id().value())).hasSize(2);
+
+        var perf = outcomeRepository.rulePerformance(now.minusSeconds(60), now.plusSeconds(60));
+        assertThat(perf).extracting(p -> p.ruleId().value()).contains("velocity-count");
+        var vp = perf.stream().filter(p -> p.ruleId().value().equals("velocity-count")).findFirst().orElseThrow();
+        assertThat(vp.fired()).isGreaterThanOrEqualTo(1);
+        assertThat(vp.confirmedFraud()).isGreaterThanOrEqualTo(1);
+        assertThat(vp.precision()).isEqualTo(1.0);
+    }
+
+    @Test
+    void aiConfigDefaultsOffThenPersistsVersionedSnapshots() {
+        assertThat(aiConfigPort.loadLatest().mlMode())
+                .isEqualTo(com.druzod.fraud.engine.domain.model.MlMode.OFF);
+        assertThat(aiConfigPort.loadLatest().modelVersion()).isEqualTo("none");
+
+        var next = new com.druzod.fraud.engine.domain.model.AiConfigSnapshot(
+                true, com.druzod.fraud.engine.domain.model.MlMode.SHADOW, false, false,
+                "gbm-v1", "fraud-features-v1", 1, 0.70, true, true);
+        aiConfigPort.save(next, "tester");
+        var loaded = aiConfigPort.loadLatest();
+        assertThat(loaded.mlMode()).isEqualTo(com.druzod.fraud.engine.domain.model.MlMode.SHADOW);
+        assertThat(loaded.modelVersion()).isEqualTo("gbm-v1");
+        assertThat(loaded.scoringConfigurationVersion()).isEqualTo(1);
+    }
+
+    @Test
+    void mlScorePersistsWithFeatures() {
+        var now = nowMillis();
+        var tx = txn(UUID.randomUUID(), "EXT-ML-1", "CUST-M", now.minusSeconds(30));
+        transactionRepository.saveIfAbsent(tx);
+        var eval = evaluation(tx.id(), "CUST-M", "rs-A", Decision.REVIEW, 40,
+                List.of(flag("velocity-count", Severity.MEDIUM, false)), List.of(), now);
+        evaluationRepository.save(eval);
+
+        var features = new com.druzod.fraud.engine.domain.model.FraudFeatureVector(
+                "fraud-features-v1", tx.occurredAt(), Map.of("amount_vs_median", 12.5, "velocity_count_1h", 7.0));
+        var score = new com.druzod.fraud.engine.domain.model.ModelScore(0.83, "gbm-v1", "fraud-features-v1", Map.of("amount_vs_median", 0.4));
+        var snapshot = new com.druzod.fraud.engine.domain.model.AiConfigSnapshot(
+                true, com.druzod.fraud.engine.domain.model.MlMode.SHADOW, false, false,
+                "gbm-v1", "fraud-features-v1", 3, 0.70, true, true);
+        mlScorePort.persist(eval.id().value(), score, features, snapshot);
+        mlScorePort.persist(eval.id().value(), score, features, snapshot); // idempotent per evaluation
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ml_score WHERE evaluation_id = ?",
+                Integer.class, eval.id().value())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT fraud_probability FROM ml_score WHERE evaluation_id = ?",
+                Double.class, eval.id().value())).isEqualTo(0.83);
     }
 }

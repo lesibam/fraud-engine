@@ -66,6 +66,60 @@ class DomainModelValidationTest {
     }
 
     @Test
+    void aiStageModelValidation() {
+        // EvaluationOutcome guards
+        var now = T;
+        assertThrows(IllegalArgumentException.class, () -> new EvaluationOutcome(
+                UUID.randomUUID(), UUID.randomUUID(), new TransactionId(UUID.randomUUID()),
+                FraudOutcome.LEGITIMATE, null, "x".repeat(151), now, "MANUAL", 1));
+        assertThrows(IllegalArgumentException.class, () -> new EvaluationOutcome(
+                UUID.randomUUID(), UUID.randomUUID(), new TransactionId(UUID.randomUUID()),
+                FraudOutcome.LEGITIMATE, null, "analyst", now, "  ", 1));
+        assertThrows(IllegalArgumentException.class, () -> new EvaluationOutcome(
+                UUID.randomUUID(), UUID.randomUUID(), new TransactionId(UUID.randomUUID()),
+                FraudOutcome.LEGITIMATE, null, "analyst", now, "MANUAL", 0));
+        var outcome = new EvaluationOutcome(UUID.randomUUID(), UUID.randomUUID(),
+                new TransactionId(UUID.randomUUID()), FraudOutcome.CONFIRMED_FRAUD, "cb", "a", now, "CHARGEBACK", 2);
+        assertEquals(2, outcome.version());
+
+        // AiConfigSnapshot defaults + guards + version copy
+        var off = AiConfigSnapshot.off();
+        assertFalse(off.mlEnabled());
+        assertEquals(MlMode.OFF, off.mlMode());
+        assertEquals("none", off.modelVersion());
+        assertEquals(FraudFeatureVector.SCHEMA_V1, off.featureSchemaVersion());
+        assertEquals(7, off.withScoringConfigurationVersion(7).scoringConfigurationVersion());
+        assertThrows(IllegalArgumentException.class, () -> new AiConfigSnapshot(
+                false, MlMode.OFF, false, false, "none", "v1", 0, 1.5, true, true));
+
+        // ModelScore bounds + null contributions normalize to empty
+        assertThrows(IllegalArgumentException.class,
+                () -> new ModelScore(1.5, "gbm-v1", "fraud-features-v1", Map.of()));
+        assertTrue(new ModelScore(0.5, "gbm-v1", "fraud-features-v1", null).contributions().isEmpty());
+
+        // FraudFeatureVector copies the map and rejects nulls
+        var vector = new FraudFeatureVector(FraudFeatureVector.SCHEMA_V1, now, Map.of("rule_score", 10.0));
+        assertThrows(UnsupportedOperationException.class, () -> vector.values().put("x", 1.0));
+        assertThrows(NullPointerException.class, () -> new FraudFeatureVector(null, now, Map.of()));
+
+        // Analyst summary types normalize null lists / keep provenance
+        var summary = new FraudCaseSummary("s", null, List.of("e1"), null, null);
+        assertTrue(summary.suspiciousIndicators().isEmpty());
+        assertEquals("", summary.recommendedAnalystAction());
+        var persisted = new PersistedAnalystSummary(UUID.randomUUID(), UUID.randomUUID(),
+                "OPENAI", "gpt-4o-mini", summary, now);
+        assertEquals("gpt-4o-mini", persisted.model());
+        assertThrows(NullPointerException.class, () -> new PersistedAnalystSummary(
+                UUID.randomUUID(), UUID.randomUUID(), "OPENAI", "m", null, now));
+
+        // Anomaly result + rule performance plain carriers
+        assertTrue(new AnomalyResult(1.2, "iso-v1", null).contributions().isEmpty());
+        var perf = new RuleOutcomePerformance(new com.druzod.fraud.engine.domain.rule.RuleId("velocity-count"),
+                10, 3, 2, 1, 0.6);
+        assertEquals(0.6, perf.precision());
+    }
+
+    @Test
     void evaluationAndFlagValidation() {
         assertThrows(IllegalArgumentException.class, () -> new FraudFlag(
                 new RuleId("a-rule"), 1, Severity.LOW, 101, "r", Map.of(), false));

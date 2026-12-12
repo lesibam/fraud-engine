@@ -205,11 +205,42 @@ impossible-travel and structuring patterns). See its README. The same patterns a
 available in-app via the `mock-producer` profile (rate/customers via
 `fraud.mock-producer.*`): `--spring.profiles.active=local,mock-producer`.
 
+## AI/ML extension (staged, OFF by default)
+
+The deterministic engine is unchanged when AI is off: **ML mode `OFF` means no model is
+invoked and decisions are byte-for-byte the rules-only behaviour.** Stages land
+incrementally behind ports, per the staged roadmap:
+
+| Stage | Status | What |
+|---|---|---|
+| 1 Outcome capture | ✅ implemented | `POST/GET /api/v1/fraud/evaluations/{id}/outcome` (+history), append-only audit trail, UI panel, rule-performance reporting (`GET /api/v1/fraud/rules/performance`) |
+| 2 Feature extraction | ✅ implemented | Versioned `fraud-features-v1` contract (`FraudFeatureVector`), event-time-correct extractor reusing the history snapshot, historical export at `GET /api/v1/fraud/ml/feature-export` |
+| 3 Offline GBM pilot | ⏳ pending labeled data | Train XGBoost/LightGBM offline on exported features + outcomes; chronological split; precision@k vs rules |
+| 4 ML adapter | ✅ plumbing (no artifact) | `ModelScorerPort` + ONNX Runtime adapter (`adapter.out.ml`); loads `fraud.ai.ml.model-path` at startup, rejects schema/version mismatches, enforces timeout, fail-open. No model ships in this repo yet — SHADOW mode therefore records nothing until an artifact is configured |
+| 5 Decision integration | ✅ policy implemented, gated OFF | `DecisionAggregator`: rules keep blocking authority; ML only adjusts inside the REVIEW band (configurable) using calibrated combination — never additive. My `ACTIVE` requires offline validation first |
+| 6 Analyst copilot | ✅ adapter (disabled by default) | Spring AI `ChatClient` adapter behind `AnalystAssistantPort`, structured `FraudCaseSummary` output, persisted separately from decisions; `POST /api/v1/fraud/evaluations/{id}/analyst-summary` → 503 while disabled. Advisory only — cannot change decisions; prompt-injection-guarded system prompt |
+| 7 Adaptive anomaly | ⏳ port defined | `AnomalyScorerPort` + disabled stub; statistical/multivariate baselines after labels exist |
+
+**Operating modes** are independent for ML (`OFF`/`SHADOW`/`ACTIVE`) and the analyst
+assistant (on/off). Runtime control is through the versioned DB store exposed at
+`GET|PUT /api/v1/admin/ai-config` (`fraud:admin` scope; every change is persisted with
+actor + monotonically increasing `scoringConfigurationVersion` and swapped atomically —
+an in-flight evaluation always sees one snapshot; rollback = PUT the previous values).
+Deployment defaults live under `fraud.ai.*` in `application.yaml` (all off;
+`OPENAI_API_KEY` is only read when the analyst is enabled — a dummy default keeps
+Spring AI auto-configuration inert otherwise).
+
+**Versioning/replay:** ML scores + the exact feature snapshot are persisted per evaluation
+(`ml_score` table) with model/feature-schema/scoring-config versions — but only when ML
+actually scored. With ML `OFF` no row is written and evaluations carry no ML imprint,
+preserving exact backward compatibility. SHADOW scores never affect decisions.
+
 ## Design records
 
 [0001](docs/adr/0001-rule-engine-design.md) · [0002](docs/adr/0002-single-module.md) ·
 [0003](docs/adr/0003-retention.md) · [0004](docs/adr/0004-flag-publishing.md) ·
-[0005](docs/adr/0005-rule-discovery.md) · [0006](docs/adr/0006-pii-logging.md)
+[0005](docs/adr/0005-rule-discovery.md) · [0006](docs/adr/0006-pii-logging.md) ·
+[0007](docs/adr/0007-ai-ml-extension.md)
 · Build plan: [docs/PLAN.md](docs/PLAN.md)
 
 ## Known limitations
