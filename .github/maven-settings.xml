@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  CI-only Maven settings: route Maven Central through Google's Cloud Storage mirror.
+  repo.maven.apache.org intermittently returns HTTP 429 (Too Many Requests) from
+  GitHub-hosted runners (shared egress IPs), which kills builds at POM resolution.
+  The GCS mirror is a synced copy of Central without those rate limits.
+  Local builds do not need this file; CI passes it explicitly via -s.
+-->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.2.0 https://maven.apache.org/xsd/settings-1.2.0.xsd">
+    <mirrors>
+        <mirror>
+            <id>gcs-central</id>
+            <name>Google Cloud Storage mirror of Maven Central</name>
+            <url>https://maven-central.storage-download.googleapis.com/maven2</url>
+            <mirrorOf>central</mirrorOf>
+        </mirror>
+    </mirrors>
+</settings>

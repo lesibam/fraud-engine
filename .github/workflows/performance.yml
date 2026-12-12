@@ -90,7 +90,19 @@ jobs:
       - name: Build and start backend (local target only)
         if: inputs.target == 'local'
         run: |
-          ./mvnw --batch-mode --no-transfer-progress -DskipTests package
+          set +e
+          for attempt in 1 2 3; do
+            ./mvnw --batch-mode --no-transfer-progress -s .github/maven-settings.xml -DskipTests package 2>&1 | tee mvn.log
+            rc=${PIPESTATUS[0]}
+            if [ "$rc" -eq 0 ]; then exit 0; fi
+            if [ "$attempt" -lt 3 ] && grep -qE "429|Too Many Requests|Could not transfer artifact|Non-resolvable" mvn.log; then
+              echo "::warning::Transient repository error (attempt $attempt); retrying"
+              sleep $((attempt * 20))
+            else
+              exit "$rc"
+            fi
+          done
+          exit 1
           nohup java -jar target/fraud-engine-1.0.0-SNAPSHOT.jar \
             --spring.profiles.active=local > app.log 2>&1 &
           echo $! > app.pid

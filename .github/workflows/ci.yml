@@ -34,7 +34,22 @@ jobs:
           cache: maven
 
       - name: Build and verify (compile, unit tests, integration tests, coverage gate)
-        run: ./mvnw --batch-mode --no-transfer-progress verify
+        # -s: Google mirror of Maven Central (repo.maven.apache.org 429s from GH runners).
+        # Retry only transient repository-transfer failures (429 etc.), never test failures.
+        run: |
+          set +e
+          for attempt in 1 2 3; do
+            ./mvnw --batch-mode --no-transfer-progress -s .github/maven-settings.xml verify 2>&1 | tee mvn.log
+            rc=${PIPESTATUS[0]}
+            if [ "$rc" -eq 0 ]; then exit 0; fi
+            if [ "$attempt" -lt 3 ] && grep -qE "429|Too Many Requests|Could not transfer artifact|Non-resolvable" mvn.log; then
+              echo "::warning::Transient repository error (attempt $attempt); retrying in $((attempt * 20))s"
+              sleep $((attempt * 20))
+            else
+              exit "$rc"
+            fi
+          done
+          exit 1
 
       - name: Upload test reports
         if: always()
@@ -44,6 +59,7 @@ jobs:
           path: |
             **/target/surefire-reports/**
             **/target/failsafe-reports/**
+            mvn.log
           if-no-files-found: warn
           retention-days: 14
 
