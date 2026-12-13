@@ -48,21 +48,59 @@ async function fetchJson(url, options) {
 }
 
 /* ---------------- Panel 1: live flags ---------------- */
+/* Keyset pagination state: cursors[i] is the cursor that produced page i (null = first page). */
+const flagsPaging = { pageSize: 25, pageIndex: 0, cursors: [null], nextCursor: null, hasMore: false };
+
+function flagsPageUrl() {
+  const qs = new URLSearchParams({ limit: String(flagsPaging.pageSize), includeShadow: "true" });
+  const cursor = flagsPaging.cursors[flagsPaging.pageIndex];
+  if (cursor) qs.set("cursor", cursor);
+  return "/api/v1/flags?" + qs;
+}
+
 async function loadFlags() {
   const status = $("flags-status");
   try {
-    const page = await fetchJson("/api/v1/flags?limit=100&includeShadow=true");
+    const [page, kpiPage] = await Promise.all([
+      fetchJson(flagsPageUrl()),
+      fetchJson("/api/v1/flags?limit=100&includeShadow=true"),
+    ]);
     const items = (page && Array.isArray(page.items)) ? page.items : [];
+    if (!items.length && flagsPaging.pageIndex > 0) { goPrevPage(); return; }
+    flagsPaging.nextCursor = (page && page.nextCursor) ? page.nextCursor : null;
+    flagsPaging.hasMore = !!(page && page.hasMore);
     renderFlags(items);
-    renderKpis(items);
+    renderKpis((kpiPage && Array.isArray(kpiPage.items)) ? kpiPage.items : []);
+    renderPagination();
     setHealthPill(true);
     status.textContent = items.length
-      ? `${Math.min(items.length, 25)} flag(s) shown — updated ${new Date().toLocaleTimeString()}. Activate a row for evidence.`
+      ? `${items.length} flag(s) on this page — updated ${new Date().toLocaleTimeString()}. Activate a row for evidence.`
       : "No flags yet — updated " + new Date().toLocaleTimeString() + ".";
   } catch (err) {
     setHealthPill(false);
     status.textContent = "Could not load flags: " + err.message;
   }
+}
+
+function renderPagination() {
+  const info = $("flags-pageinfo");
+  if (info) info.textContent = `Page ${flagsPaging.pageIndex + 1}`;
+  const prev = $("flags-prev"), next = $("flags-next");
+  if (prev) prev.disabled = flagsPaging.pageIndex === 0;
+  if (next) next.disabled = !flagsPaging.hasMore;
+}
+
+function goNextPage() {
+  if (!flagsPaging.hasMore || !flagsPaging.nextCursor) return;
+  flagsPaging.pageIndex += 1;
+  flagsPaging.cursors[flagsPaging.pageIndex] = flagsPaging.nextCursor;
+  loadFlags();
+}
+
+function goPrevPage() {
+  if (flagsPaging.pageIndex === 0) return;
+  flagsPaging.pageIndex -= 1;
+  loadFlags();
 }
 
 function setHealthPill(live) {
@@ -104,7 +142,7 @@ function renderFlags(items) {
     return;
   }
   const isNew = (f) => seenFlagIds !== null && !seenFlagIds.has(f.flagId);
-  for (const f of items.slice(0, 25)) {
+  for (const f of items) {
     const row = el("tr", null, isNew(f) ? "flag-row is-new" : "flag-row");
     row.tabIndex = 0;
     row.setAttribute("aria-expanded", String(expandedFlags.has(f.flagId)));
@@ -408,6 +446,14 @@ $("f-occurredAt").value = defaultOccurredAt();
 $("tx-form").addEventListener("submit", submitTransaction);
 $("outcome-form").addEventListener("submit", submitOutcome);
 $("outcome-load").addEventListener("click", loadCurrentOutcome);
+$("flags-next").addEventListener("click", goNextPage);
+$("flags-prev").addEventListener("click", goPrevPage);
+$("flags-pagesize").addEventListener("change", (e) => {
+  flagsPaging.pageSize = parseInt(e.target.value, 10) || 25;
+  flagsPaging.pageIndex = 0;
+  flagsPaging.cursors = [null];
+  loadFlags();
+});
 function tickClock() { const c = $("clock"); if (c) c.textContent = new Date().toLocaleTimeString(); }
 tickClock();
 setInterval(tickClock, 1000);

@@ -70,6 +70,18 @@
           </tbody>
         </table>
       </div>
+      <div class="pagination-bar">
+        <button type="button" id="flags-prev" class="btn-secondary" disabled>← Previous</button>
+        <span id="flags-pageinfo" class="pageinfo" aria-live="polite">Page 1</span>
+        <button type="button" id="flags-next" class="btn-secondary" disabled>Next →</button>
+        <label class="pagesize-label" for="flags-pagesize">Per page
+          <select id="flags-pagesize" aria-label="Flags per page">
+            <option value="10">10</option>
+            <option value="25" selected>25</option>
+            <option value="50">50</option>
+          </select>
+        </label>
+      </div>
     </section>
   </div>
 

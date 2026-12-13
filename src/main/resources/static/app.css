@@ -139,6 +139,16 @@ tbody tr.flag-row { cursor: pointer; }
 tbody tr.flag-row:hover { background: var(--panel-2); }
 tbody tr.flag-row.is-new { animation: rowflash 1.6s ease-out; }
 @keyframes rowflash { from { background: rgba(242, 168, 29, .28); } to { background: transparent; } }
+/* flags pagination */
+.pagination-bar { display: flex; align-items: center; gap: .7rem; margin-top: .8rem; flex-wrap: wrap; }
+.pagination-bar button { padding: .4rem .8rem; font-size: .85rem; }
+.pagination-bar button:disabled { opacity: .45; cursor: not-allowed; filter: none; }
+.pageinfo { font: 600 .82rem var(--mono); font-variant-numeric: tabular-nums; color: var(--muted); min-width: 7.5em; text-align: center; }
+.pagesize-label { margin-left: auto; display: inline-flex; align-items: center; gap: .45rem; font-size: .82rem; font-weight: 600; color: var(--muted); }
+.pagesize-label select {
+  padding: .35rem .5rem; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--inset); color: var(--ink); font: inherit; font-size: .85rem;
+}
 tr.detail td { background: var(--inset); }
 tr.detail pre { margin: .3rem 0 0; white-space: pre-wrap; word-break: break-word; font: .82rem/1.5 var(--mono); color: var(--muted); }
 tr.detail p { margin: .3rem 0; font-size: .85rem; color: var(--muted); }

@@ -35,6 +35,25 @@ test('live flags panel shows a freshly flagged transaction and expands evidence'
   expect(evidenceText).toMatch(/threshold|matched|country/i);
 });
 
+test('flags table paginates forward and back', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#flags-pageinfo')).toHaveText('Page 1');
+  await expect(page.locator('#flags-prev')).toBeDisabled();
+  await expect(page.locator('#flags-next')).toBeEnabled();
+  const firstPageRow = page.locator('#flags-body tr.flag-row').first();
+  await expect(firstPageRow).toBeVisible({ timeout: 20_000 });
+  const firstRowText = await firstPageRow.innerText();
+
+  await page.locator('#flags-next').click();
+  await expect(page.locator('#flags-pageinfo')).toHaveText('Page 2', { timeout: 15_000 });
+  await expect(page.locator('#flags-prev')).toBeEnabled();
+  // Different content on page 2 than page 1.
+  await expect(page.locator('#flags-body tr.flag-row').first()).not.toHaveText(firstRowText);
+
+  await page.locator('#flags-prev').click();
+  await expect(page.locator('#flags-pageinfo')).toHaveText('Page 1', { timeout: 15_000 });
+});
+
 test('rules panel renders a card per seeded rule with hit rates', async ({ page }) => {
   await page.goto('/');
   const cards = page.locator('article.rule-card');
