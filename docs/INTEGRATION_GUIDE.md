@@ -81,7 +81,7 @@ Verified consistency behaviour at N=2:
 | Kafka duplicate `eventId` redelivery | exactly 1 evaluation (DB PK claim is global) |
 | REST duplicate `transactionId` across instances | exactly 1 stored evaluation; **wart (pre-existing, also single-instance)**: duplicate POST returns a fresh phantom evaluationId in the response — `GET /evaluations/{id}` returns the real one |
 | Rule toggle propagation | converged ≤35 s on both instances |
-| **Outbox flag publishing** | **systematic duplicates**: both relays publish the same rows (50 flagged burst → 100 messages / 50 distinct). Consumers must dedupe on `evaluationId` (contract §1B) — works, but 2× relay/Kafka load. Proper fix: claim rows atomically (`FOR UPDATE SKIP LOCKED` + `claimed_at`) before publishing — recommended before running N≥2 in production |
+| **Outbox flag publishing** | **fixed via atomic claiming** (V8): relays claim rows with a single `UPDATE … FOR UPDATE SKIP LOCKED … RETURNING` + `claimed_at` lease (2 min, reclaimable after a crash). Verified live at N=2: same 50-flag burst → **50 messages / 50 distinct, 0 duplicates** (was 100/50). Consumers should still dedupe on `evaluationId` (contract §1B) for the crash-after-publish-before-mark window |
 | Paired steady load (10 VUs ×2, 5 min) | 11,015 requests, **0% errors**, no lost writes; aggregate ~37 req/s ≈ single-instance steady (37.5 req/s) on this dev VM — bottleneck is the shared 1-CPU Postgres/history load, not the app tier. Latency doubled (avg ~493 ms vs 241 ms) as both instances contend for the same DB |
 
 ## 7. Onboarding checklist

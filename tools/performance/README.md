@@ -108,6 +108,7 @@ Inst2: 5,483 req, 18.3 req/s, avg 495 ms, p95 1.02 s, 0% errors.
 Combined 11,015 req ≈ 36.7 req/s — **no aggregate gain** over the single-instance
 steady run (37.5 req/s): shared-DB/history contention is the bottleneck on this VM.
 No lost writes (132,477 transactions). Outbox backlog peaked 5,540 (oldest 150 s)
-during the run because both relays publish the same rows (systematic duplicates at
-N=2 — see INTEGRATION_GUIDE §6) and drained to 0 shortly after. Instance 2 removed
+during the run because both relays published the same rows (systematic duplicates at
+N=2, since fixed by atomic claiming — see INTEGRATION_GUIDE §6) and drained
+to 0 shortly after. Instance 2 removed
 after the test; single-instance stack restored.

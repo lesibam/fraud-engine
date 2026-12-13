@@ -28,8 +28,10 @@ import java.util.concurrent.Semaphore;
  * rows (written in the same DB transaction as the evaluation), publishes each flag event via
  * {@link FlagPublisherPort}, then marks it published. A crash between publish and mark causes
  * a re-publish next poll — at-least-once delivery; consumers must tolerate duplicates
- * (evaluationId is the natural dedupe key). Polls every second; a single instance would
- * suffice, horizontal instances may double-publish rarely (same at-least-once note).
+ * (evaluationId is the natural dedupe key — a crash between publish and mark still
+ * re-publishes once after lease expiry). Polls every second. Rows are claimed atomically
+ * (see {@link #claimBatch()}), so multiple instances relay disjoint batches; a false claim
+ * is impossible, though a publisher crash mid-batch can still re-send after the lease.
  *
  * <p><b>Parallel publishing (steady-load fix, 2026-12-13):</b> a batch is published by
  * virtual threads, grouped by {@code customerId} — rows for one customer run sequentially
@@ -79,16 +81,35 @@ public class OutboxRelay {
                                   String correlationId, String traceparent) {
     }
 
+    /**
+     * Atomically claims up to {@link #BATCH} unpublished rows for this instance. The single
+     * UPDATE ... FOR UPDATE SKIP LOCKED ... RETURNING statement guarantees disjoint claims
+     * across instances (no SELECT-then-publish race — that previously caused every flag to
+     * be published once per instance). A crashed claimer\'s rows are reclaimable after the
+     * lease ({@code claimed_at} older than 2 minutes, well above the 10 s publish timeout).
+     */
+    private List<Map<String, Object>> claimBatch() {
+        return jdbc.queryForList("""
+                UPDATE flag_outbox SET claimed_at = now()
+                WHERE evaluation_id IN (
+                    SELECT evaluation_id FROM flag_outbox
+                    WHERE published_at IS NULL
+                      AND (claimed_at IS NULL OR claimed_at < now() - interval '2 minutes')
+                    ORDER BY created_at
+                    LIMIT ?
+                    FOR UPDATE SKIP LOCKED
+                )
+                RETURNING evaluation_id, correlation_id, traceparent
+                """, BATCH);
+    }
+
     @Scheduled(fixedDelay = 1000)
     void relay() {
         List<Map<String, Object>> rows;
         try {
-            rows = jdbc.queryForList("""
-                    SELECT evaluation_id, correlation_id, traceparent FROM flag_outbox
-                    WHERE published_at IS NULL ORDER BY created_at LIMIT ?
-                    """, BATCH);
+            rows = claimBatch();
         } catch (RuntimeException e) {
-            log.warn("outbox poll failed: {}", e.toString());
+            log.warn("outbox claim failed: {}", e.toString());
             return;
         }
         updateBacklogGauges();
