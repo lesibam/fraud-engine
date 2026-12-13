@@ -91,6 +91,10 @@ management:
         fraud.evaluation.duration: true
 
 fraud:
+  security:
+    rate-limit:
+      # Per-client-IP token bucket for /api/v1/** (RateLimitFilter). 0 or negative disables via min 1.
+      requests-per-second: ${FRAUD_RATE_LIMIT_RPS:200}
   ai:
     enabled: false
     ml:

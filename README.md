@@ -291,6 +291,24 @@ curl -X POST localhost:11080/api/v1/fraud/evaluations/<evaluationId>/analyst-sum
 [0007](docs/adr/0007-ai-ml-extension.md)
 · Build plan: [docs/PLAN.md](docs/PLAN.md)
 
+## Production readiness checklist
+
+Current status (see "Known limitations" below for detail): **pilot/staging-ready; not yet
+production-ready for internet-facing, decision-authoritative use.**
+
+- [x] Deterministic core, idempotency, DLT, outbox, replay, shadow mode, outcome capture
+- [x] Tests: unit + Testcontainers ITs + Playwright E2E + k6; CI (build/test/coverage gates), ≥90% domain coverage
+- [x] Loopback-only data-plane ports in Compose; lean per-service resource limits
+- [x] Per-IP rate limiting on `/api/v1/**` (429 + `Retry-After`); actuator metrics require `fraud:read` under `secure`
+- [x] Layered Dockerfile (build verified) — deploy `./mvnw package` jar or the image; secrets via env (`DB_PASSWORD`, `KEYCLOAK_ADMIN_PASSWORD`, `OPENAI_API_KEY`…) with dev-only defaults that **must be overridden** outside local dev
+- [ ] **TLS** — terminate at a reverse proxy / ingress; the app itself serves HTTP
+- [ ] **Live Keycloak validation** — `secure` profile is IT-tested with a mocked decoder; do a real realm/token round-trip before exposing
+- [ ] **Backups/PITR + restore drill** — none today; Postgres is a single primary (use managed HA + backups), Kafka RF=1 single broker (use 3-broker RF≥3 or managed)
+- [ ] **Alerting/dashboards/runbooks** — `fraud.*` metrics exist; wire alerts (rule error rates, model failures, DLT growth, outbox backlog) and log shipping
+- [ ] **Load validation at production scale** — numbers in `tools/performance` are dev-VM baselines; re-run k6 + Kafka drain tests on target-sized infra, multi-instance included
+- [ ] **First real ML model** — accumulate mature labels, train via `tools/ml`, shadow-measure a full maturity window before any ACTIVE use
+- [ ] **Restore + rollback drills** — rehearse jar/image rollback and DB restore; retention period (default 365d) needs legal/compliance sign-off
+
 ## Known limitations
 
 **Handled / mitigated**

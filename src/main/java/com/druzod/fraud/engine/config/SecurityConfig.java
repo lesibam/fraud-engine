@@ -29,6 +29,8 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                        .requestMatchers("/actuator/metrics/**", "/actuator/prometheus", "/actuator/info")
+                        .hasAuthority("SCOPE_fraud:read")
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/evaluations").hasAuthority("SCOPE_fraud:write")
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/fraud/evaluations/*/outcome").hasAuthority("SCOPE_fraud:write")
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/fraud/evaluations/*/analyst-summary").hasAuthority("SCOPE_fraud:write")

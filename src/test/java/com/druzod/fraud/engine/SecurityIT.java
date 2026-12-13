@@ -97,6 +97,13 @@ class SecurityIT {
     }
 
     @Test
+    void anonymousPrometheusIsRejectedButReadScopeCanReadMetrics() throws Exception {
+        mvc.perform(get("/actuator/prometheus")).andExpect(status().isUnauthorized());
+        stubScopes("fraud:read");
+        mvc.perform(bearer(get("/actuator/prometheus"))).andExpect(status().isOk());
+    }
+
+    @Test
     void writeScopePassesSecurityFilter() throws Exception {
         stubScopes("fraud:read fraud:write");
         mvc.perform(bearer(post("/api/v1/evaluations")
