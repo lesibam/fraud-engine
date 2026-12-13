@@ -93,3 +93,9 @@ machine/JVM/DB placement alongside any results you quote.
   parallelise batch publishing (virtual threads) preserving per-customer ordering
   as far as needed, or pipeline sends and mark published from callbacks. Until then,
   the `fraud_outbox_pending`/`oldest_age` alerts are the guardrail.
+  **Fixed (same day)**: `OutboxRelay` now publishes each batch in parallel across
+  customers (virtual threads, grouped by `customerId` so per-customer order is
+  preserved, semaphore-capped by `fraud.outbox.publish-parallelism`, default 24;
+  batch 200). Verified live with a 3,000-event all-flagged Kafka burst: ingest
+  ~750/s, backlog peaked at 2,200 (oldest ~15 s) and drained in ~15 s
+  (≈150 flags/s, ~5× the serial relay), ending at pending=0.

@@ -156,6 +156,9 @@ fraud:
       # Nightly pruning of transactions (cascade: evaluations/flags) older than this.
       # 0 disables. See RetentionCleanup / ADR 0003.
       transaction-days: ${FRAUD_RETENTION_TRANSACTION_DAYS:365}
+  outbox:
+    # concurrent flag publishes in OutboxRelay (per-customer order preserved)
+    publish-parallelism: ${FRAUD_OUTBOX_PARALLELISM:24}
   kafka:
     inbound-topic: fraud.transactions.categorized.v1
     outbound-topic: fraud.flags.raised.v1
