@@ -217,6 +217,29 @@ class PersistenceAdapterTest {
         assertThat(between).containsExactly(first, other);
     }
 
+    /** QA-D7: findHistoryBefore returns the newest N (subject excluded, <= to) ascending. */
+    @Test
+    void findHistoryBeforeReturnsNewestNAscendingExcludingSubject() {
+        var base = nowMillis().minus(Duration.ofHours(2));
+        var rows = new ArrayList<Transaction>();
+        for (int i = 0; i < 5; i++) {
+            var t = txn(UUID.randomUUID(), "EXT-HIST-" + i, "CUST-HIST", base.plusSeconds(i * 10L));
+            assertThat(transactionRepository.saveIfAbsent(t)).isTrue();
+            rows.add(t);
+        }
+        var subject = rows.get(4); // newest — acts as the excluded subject transaction
+        var found = transactionRepository.findHistoryBefore(new CustomerId("CUST-HIST"),
+                base.minusSeconds(60), subject.occurredAt(), subject.id(), 3);
+        assertThat(found).containsExactly(rows.get(1), rows.get(2), rows.get(3));
+
+        // Null exclusion + limit larger than the window returns everything in range, ascending.
+        var all = transactionRepository.findHistoryBefore(new CustomerId("CUST-HIST"),
+                base.minusSeconds(60), subject.occurredAt(), null, 100);
+        assertThat(all).containsExactlyElementsOf(rows);
+        assertThat(transactionRepository.findHistoryBefore(new CustomerId("CUST-HIST"),
+                base.minusSeconds(60), subject.occurredAt(), null, 0)).isEmpty();
+    }
+
     @Test
     void findIdsOccurredBetweenPagesById() {
         var base = nowMillis().minus(Duration.ofDays(1));
