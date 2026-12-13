@@ -20,7 +20,15 @@ public record Money(BigDecimal amount, String currency) {
         if (amount.signum() < 0) {
             throw new IllegalArgumentException("amount must not be negative");
         }
-        amount = amount.setScale(4, RoundingMode.UNNECESSARY);
+        try {
+            amount = amount.setScale(4, RoundingMode.UNNECESSARY);
+        } catch (ArithmeticException e) {
+            // QA-D1: scale >4dp must surface as a validation failure (REST 400 /
+            // Kafka InvalidPayload), not an opaque 500. Money is the choke point
+            // protecting both entry paths.
+            throw new IllegalArgumentException(
+                    "amount must have at most 4 decimal places: " + amount.toPlainString(), e);
+        }
     }
 
     public boolean isGreaterThan(Money other) {

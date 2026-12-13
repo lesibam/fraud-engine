@@ -1,0 +1,33 @@
+package com.druzod.fraud.engine.domain.model;
+
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+/** QA-D1: amounts with scale >4dp must fail as IllegalArgumentException (→ REST 400 / Kafka DLT),
+ *  never as ArithmeticException (→ REST 500). */
+class MoneyScaleTest {
+
+    @Test
+    void scaleNineAndFiveAreRejectedAsIllegalArgument() {
+        assertThatThrownBy(() -> new Money(new BigDecimal("10.123456789"), "ZAR"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("at most 4 decimal places");
+        assertThatThrownBy(() -> new Money(new BigDecimal("10.12345"), "ZAR"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("at most 4 decimal places");
+        assertThatThrownBy(() -> new Money(new BigDecimal("0.00001"), "ZAR"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void exactScaleAndTrailingZerosAccepted() {
+        assertEquals(new BigDecimal("10.1234"), new Money(new BigDecimal("10.1234"), "zar").amount());
+        // Trailing zeros beyond 4dp carry no value and normalise exactly.
+        assertEquals(new BigDecimal("10.1200"), new Money(new BigDecimal("10.12000"), "ZAR").amount());
+        assertEquals(new BigDecimal("10.0000"), new Money(new BigDecimal("10"), "ZAR").amount());
+    }
+}
