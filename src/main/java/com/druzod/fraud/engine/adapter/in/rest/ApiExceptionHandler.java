@@ -114,6 +114,66 @@ public class ApiExceptionHandler {
     }
 
     /** Analyst-assistant provider failures (Stage 6): the fraud engine itself is unaffected. */
+    /**
+     * QA-D2: an invalid pagination cursor surfaces from the persistence adapter as an
+     * {@link IllegalArgumentException}("Invalid cursor..."), but the JPA layer wraps it in
+     * {@link org.springframework.dao.InvalidDataAccessApiUsageException}. Unwrap the cause
+     * chain and map cursor failures to 400 (anything else stays a 500 via the catch-all).
+     */
+    @ExceptionHandler(org.springframework.dao.DataAccessException.class)
+    public ProblemDetail handleDataAccess(org.springframework.dao.DataAccessException ex) {
+        for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+            if (cause instanceof IllegalArgumentException iae
+                    && iae.getMessage() != null
+                    && iae.getMessage().toLowerCase(java.util.Locale.ROOT).contains("cursor")) {
+                ProblemDetail problem = problem(HttpStatus.BAD_REQUEST, "Invalid cursor");
+                problem.setTitle("Invalid cursor");
+                problem.setProperty("errors",
+                        List.of(Map.of("field", "cursor", "message", "Invalid cursor")));
+                return problem;
+            }
+            if (cause.getCause() == cause) break;
+        }
+        return handleUnexpected(ex); // not a client error: generic 500, no internals leaked
+    }
+
+    /** QA-D3: wrong Content-Type (e.g. JSON body sent as text/plain) → 415, not 500. */
+    @ExceptionHandler(org.springframework.web.HttpMediaTypeNotSupportedException.class)
+    public ProblemDetail handleMediaTypeNotSupported(
+            org.springframework.web.HttpMediaTypeNotSupportedException ex) {
+        ProblemDetail problem = problem(HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                "Unsupported media type");
+        problem.setTitle("Unsupported media type");
+        return problem;
+    }
+
+    /** QA-D4: unsupported method on a known path (e.g. DELETE on the collection) → 405 + Allow. */
+    @ExceptionHandler(org.springframework.web.HttpRequestMethodNotSupportedException.class)
+    public org.springframework.http.ResponseEntity<ProblemDetail> handleMethodNotSupported(
+            org.springframework.web.HttpRequestMethodNotSupportedException ex) {
+        ProblemDetail problem = problem(HttpStatus.METHOD_NOT_ALLOWED,
+                "Method not allowed");
+        problem.setTitle("Method not allowed");
+        var headers = new org.springframework.http.HttpHeaders();
+        if (ex.getSupportedHttpMethods() != null && !ex.getSupportedHttpMethods().isEmpty()) {
+            var allow = new java.util.StringJoiner(", ");
+            for (org.springframework.http.HttpMethod m : ex.getSupportedHttpMethods()) allow.add(m.name());
+            headers.set("Allow", allow.toString());
+        }
+        return org.springframework.http.ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
+                .headers(headers).body(problem);
+    }
+
+    /** QA-D5: missing static resources (e.g. /favicon.ico) → clean 404 problem, not a logged 500. */
+    @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
+    public ProblemDetail handleNoResource(
+            org.springframework.web.servlet.resource.NoResourceFoundException ex) {
+        ProblemDetail problem = problem(HttpStatus.NOT_FOUND, "Resource not found");
+        problem.setTitle("Not found");
+        problem.setType(URI.create("about:blank"));
+        return problem;
+    }
+
     @ExceptionHandler(IllegalStateException.class)
     public ProblemDetail handleBadGateway(IllegalStateException ex) {
         log.warn("downstream AI provider failure: {}", ex.toString());
