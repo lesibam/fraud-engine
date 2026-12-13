@@ -69,6 +69,18 @@ spring:
 
 server:
   port: ${PORT:11080}
+  shutdown: graceful
+  ssl:
+    # Optional app-level TLS (off by default for the local demo). Enable with
+    # SSL_ENABLED=true and point SSL_KEYSTORE/SSL_KEYSTORE_PASSWORD at a PKCS12
+    # keystore; in production prefer TLS termination at your reverse proxy.
+    enabled: ${SSL_ENABLED:false}
+    key-store: ${SSL_KEYSTORE:}
+    key-store-password: ${SSL_KEYSTORE_PASSWORD:}
+    key-alias: ${SSL_KEY_ALIAS:fraud-engine}
+
+lifecycle:
+  timeout-per-shutdown-phase: 30s
 
 management:
   endpoints:

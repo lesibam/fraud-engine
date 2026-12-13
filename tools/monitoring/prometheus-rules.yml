@@ -1,0 +1,53 @@
+# Prometheus alert rules for fraud-engine (wire into your Prometheus/Alertmanager).
+# Scrape job example:
+#   - job_name: fraud-engine
+#     metrics_path: /actuator/prometheus
+#     static_configs:
+#       - targets: ['<app-host>:11080']   # requires fraud:read bearer token under `secure`
+#                                          # (use file_sd / relabel to attach credentials)
+groups:
+  - name: fraud-engine
+    rules:
+      - alert: FraudEngineDown
+        expr: probe_success{job="fraud-engine"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Fraud engine /actuator/prometheus unreachable for 2m"
+
+      - alert: RuleErrorRateHigh
+        expr: |
+          sum(rate(fraud_rule_evaluations_total{outcome="errored"}[5m]))
+          / sum(rate(fraud_rule_evaluations_total[5m])) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: ">5% of rule evaluations erroring over 5m (check rule_error table + logs)"
+
+      - alert: EvaluationLatencyP99High
+        expr: |
+          histogram_quantile(0.99,
+            sum(rate(fraud_evaluation_duration_seconds_bucket[5m])) by (le)) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Engine p99 latency above the 50ms NFR for 10m"
+
+      - alert: ModelFailureRateHigh
+        expr: sum(rate(fraud_model_failures_total[5m])) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "ML scorer failing (fail-open active; decisions are rules-only)"
+
+      - alert: DuplicateDeliverySpike
+        expr: sum(rate(fraud_events_duplicates_total[5m])) > 1
+        for: 10m
+        labels:
+          severity: info
+        annotations:
+          summary: "Elevated duplicate Kafka deliveries being deduped (consumer group churn?)"

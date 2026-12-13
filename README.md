@@ -313,10 +313,10 @@ production-ready for internet-facing, decision-authoritative use.**
 - [x] Tests: unit + Testcontainers ITs + Playwright E2E + k6; CI (build/test/coverage gates), ≥90% domain coverage
 - [x] Loopback-only data-plane ports in Compose; lean per-service resource limits
 - [x] Per-IP rate limiting on `/api/v1/**` (429 + `Retry-After`); actuator metrics require `fraud:read` under `secure`
-- [x] Layered Dockerfile (build verified) — deploy `./mvnw package` jar or the image; secrets via env (`DB_PASSWORD`, `KEYCLOAK_ADMIN_PASSWORD`, `OPENAI_API_KEY`…) with dev-only defaults that **must be overridden** outside local dev
-- [ ] **TLS** — terminate at a reverse proxy / ingress; the app itself serves HTTP
-- [ ] **Live Keycloak validation** — `secure` profile is IT-tested with a mocked decoder; do a real realm/token round-trip before exposing
-- [ ] **Backups/PITR + restore drill** — none today; Postgres is a single primary (use managed HA + backups), Kafka RF=1 single broker (use 3-broker RF≥3 or managed)
+- [x] Layered Dockerfile (build + boot verified locally and in CI) — deploy `./mvnw package` jar or the image; secrets via env (`DB_PASSWORD`, `KEYCLOAK_ADMIN_PASSWORD`, `OPENAI_API_KEY`…) with dev-only defaults that **must be overridden** outside local dev
+- [x] **TLS mechanism** — optional app-level TLS (`SSL_ENABLED=true` + PKCS12 keystore env) verified with a self-signed cert; production still needs real certs, ideally terminated at a reverse proxy/ingress
+- [x] **Live Keycloak validation** — real realm/client/users provisioned by `tools/scripts/setup-keycloak.sh`; verified live: anonymous 401 (incl. Prometheus), reader 403 on writes, writer 200 on outcome/evaluations, admin 200 on AI-config. Note: scopes must be **optional** client scopes (default scopes grant everything to everyone)
+- [x] **Backup/restore scripts** — `tools/scripts/backup.sh` + `restore.sh` verified by round-trip into a scratch DB (84k evaluations). Still needed for production: managed PITR/WAL archiving + off-site copies and scheduled drills; Postgres remains a single primary (use managed HA), Kafka RF=1 single broker (use 3-broker RF≥3 or managed)
 - [ ] **Alerting/dashboards/runbooks** — `fraud.*` metrics exist; wire alerts (rule error rates, model failures, DLT growth, outbox backlog) and log shipping
 - [ ] **Load validation at production scale** — numbers in `tools/performance` are dev-VM baselines; re-run k6 + Kafka drain tests on target-sized infra, multi-instance included
 - [ ] **First real ML model** — accumulate mature labels, train via `tools/ml`, shadow-measure a full maturity window before any ACTIVE use
