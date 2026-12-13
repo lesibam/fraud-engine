@@ -59,9 +59,60 @@ create_user() { # username password
     -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' \
     -d "{\"username\":\"$1\",\"firstName\":\"$1\",\"lastName\":\"User\",\"email\":\"$1@example.com\",\"emailVerified\":true,\"enabled\":true,\"credentials\":[{\"type\":\"password\",\"value\":\"$2\",\"temporary\":false}]}" || true
 }
+# Public browser client for the operator UI (Authorization Code + PKCE, no secret in the browser).
+curl -s -o /dev/null -w "ui-client:%{http_code}\n" -X POST "$KC/admin/realms/fraud/clients" \
+  -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' \
+  -d '{"clientId":"fraud-ui","protocol":"openid-connect","enabled":true,"publicClient":true,"standardFlowEnabled":true,"directAccessGrantsEnabled":false,"serviceAccountsEnabled":false,"redirectUris":["http://localhost:11080/*","http://127.0.0.1:11080/*"],"webOrigins":["http://localhost:11080","http://127.0.0.1:11080"],"attributes":{"pkce.code.challenge.method":"S256"}}' || true
+UI_CID=$(curl -s "$KC/admin/realms/fraud/clients?clientId=fraud-ui" -H "Authorization: Bearer $AT" | python3 -c "import json,sys; print(json.load(sys.stdin)[0]['id'])" 2>/dev/null || true)
+if [ -n "${UI_CID:-}" ]; then
+  for S in "fraud:read" "fraud:write" "fraud:admin"; do
+    SID=$(curl -s "$KC/admin/realms/fraud/client-scopes" -H "Authorization: Bearer $AT" | python3 -c "
+import json,sys
+print([s['id'] for s in json.load(sys.stdin) if s['name']=='$S'][0])")
+    curl -s -o /dev/null -w "ui-optional $S:%{http_code}\n" -X PUT \
+      "$KC/admin/realms/fraud/clients/$UI_CID/optional-client-scopes/$SID" -H "Authorization: Bearer $AT" || true
+  done
+fi
+
+# Realm roles carry the browser user's authority (mapped server-side to SCOPE_fraud:*).
+# The browser client must NOT offer fraud:* as requestable scopes: a requesting user
+# could otherwise self-grant them. (The confidential fraud-engine client keeps them
+# as optional scopes for trusted password-grant service use.)
+for R in "fraud:read" "fraud:write" "fraud:admin"; do
+  curl -s -o /dev/null -w "role $R:%{http_code}\n" -X POST "$KC/admin/realms/fraud/roles" \
+    -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' -d "{\"name\":\"$R\"}" || true
+done
+
 create_user reader "${READER_PASSWORD:-reader123}"
 create_user writer "${WRITER_PASSWORD:-writer123}"
 create_user adminuser "${ADMIN_PASSWORD_USER:-admin123}"
+
+assign_roles() { # username role...
+  local user="$1"; shift
+  local uid
+  uid=$(curl -s "$KC/admin/realms/fraud/users?username=$user" -H "Authorization: Bearer $AT" | python3 -c "import json,sys; print(json.load(sys.stdin)[0]['id'])")
+  local body="[]"
+  for R in "$@"; do
+    local role_json
+    role_json=$(curl -s "$KC/admin/realms/fraud/roles/$R" -H "Authorization: Bearer $AT")
+    body=$(python3 -c "import json,sys; b=json.loads(sys.argv[1]); r=json.loads(sys.argv[2]); b.append({'id': r['id'], 'name': r['name']}); print(json.dumps(b))" "$body" "$role_json")
+  done
+  curl -s -o /dev/null -w "roles $user:%{http_code}\n" -X POST "$KC/admin/realms/fraud/users/$uid/role-mappings/realm" \
+    -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' -d "$body" || true
+}
+assign_roles reader "fraud:read"
+assign_roles writer "fraud:read" "fraud:write"
+assign_roles adminuser "fraud:read" "fraud:write" "fraud:admin"
+# Remove any fraud:* optional scopes previously granted to the browser client.
+if [ -n "${UI_CID:-}" ]; then
+  for S in "fraud:read" "fraud:write" "fraud:admin"; do
+    SID=$(curl -s "$KC/admin/realms/fraud/client-scopes" -H "Authorization: Bearer $AT" | python3 -c "
+import json,sys
+print([s['id'] for s in json.load(sys.stdin) if s['name']=='$S'][0])" 2>/dev/null || true)
+    [ -n "${SID:-}" ] && curl -s -o /dev/null -X DELETE "$KC/admin/realms/fraud/clients/$UI_CID/optional-client-scopes/$SID" -H "Authorization: Bearer $AT" || true
+    [ -n "${SID:-}" ] && curl -s -o /dev/null -X DELETE "$KC/admin/realms/fraud/clients/$UI_CID/default-client-scopes/$SID" -H "Authorization: Bearer $AT" || true
+  done
+fi
 
 echo "[keycloak] done. Token example:"
 echo "  curl -X POST $KC/realms/fraud/protocol/openid-connect/token -d grant_type=password -d client_id=fraud-engine -d client_secret=<secret> -d username=reader -d password=<reader-pw> -d scope=fraud:read"

@@ -29,6 +29,7 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                        .requestMatchers("/auth/config").permitAll()
                         .requestMatchers("/actuator/metrics/**", "/actuator/prometheus", "/actuator/info")
                         .hasAuthority("SCOPE_fraud:read")
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/evaluations").hasAuthority("SCOPE_fraud:write")
@@ -39,8 +40,24 @@ public class SecurityConfig {
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/replay").hasAuthority("SCOPE_fraud:admin")
                         .requestMatchers("/api/v1/**").hasAuthority("SCOPE_fraud:read")
                         .anyRequest().permitAll())
-                .oauth2ResourceServer(o -> o.jwt(jwt -> {
-                }));
+                .oauth2ResourceServer(o -> o.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtToken -> {
+                    // Authorities = scope-claim authorities (service clients using password grant)
+                    // PLUS realm roles named fraud:* mapped to SCOPE_fraud:* — browser users get
+                    // their scopes from role membership, never from what they request.
+                    var authorities = new java.util.ArrayList<org.springframework.security.core.GrantedAuthority>();
+                    new org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter()
+                            .convert(jwtToken).forEach(authorities::add);
+                    var realmAccess = jwtToken.getClaimAsMap("realm_access");
+                    if (realmAccess != null && realmAccess.get("roles") instanceof java.util.Collection<?> roles) {
+                        for (Object role : roles) {
+                            if (role instanceof String r && r.startsWith("fraud:")) {
+                                authorities.add(new org.springframework.security.core.authority.SimpleGrantedAuthority("SCOPE_" + r));
+                            }
+                        }
+                    }
+                    return new org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken(
+                            jwtToken, authorities);
+                })));
         return http.build();
     }
 }

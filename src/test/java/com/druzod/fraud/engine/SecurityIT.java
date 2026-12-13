@@ -97,10 +97,34 @@ class SecurityIT {
     }
 
     @Test
+    void authConfigIsPublicAndAdvertisesUiClient() throws Exception {
+        mvc.perform(get("/auth/config"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.authEnabled").value(true))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.clientId").value("fraud-ui"));
+    }
+
+    @Test
     void anonymousPrometheusIsRejectedButReadScopeCanReadMetrics() throws Exception {
         mvc.perform(get("/actuator/prometheus")).andExpect(status().isUnauthorized());
         stubScopes("fraud:read");
         mvc.perform(bearer(get("/actuator/prometheus"))).andExpect(status().isOk());
+    }
+
+    @Test
+    void realmRoleReadOnlyCannotWriteButCanRead() throws Exception {
+        // Browser users carry authority via realm roles (fraud:read), not self-requested scopes.
+        Jwt jwt = Jwt.withTokenValue("token")
+                .header("alg", "none")
+                .subject("it-user")
+                .claim("realm_access", java.util.Map.of("roles", java.util.List.of("fraud:read")))
+                .expiresAt(Instant.now().plusSeconds(300))
+                .build();
+        when(jwtDecoder.decode(anyString())).thenReturn(jwt);
+        mvc.perform(bearer(get("/api/v1/flags"))).andExpect(status().isOk());
+        mvc.perform(bearer(post("/api/v1/evaluations")
+                        .contentType(MediaType.APPLICATION_JSON).content("{}")))
+                .andExpect(status().isForbidden());
     }
 
     @Test

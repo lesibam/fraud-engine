@@ -360,3 +360,152 @@ window.addEventListener("viewshown", (e) => {
 });
 selectAiStage(0);
 refreshAiStatus();
+
+/* ---------------- Architecture view: interactive diagram ---------------- */
+
+const ARCH_COMPONENTS = {
+  producers: {
+    title: "Producers — who sends payments in",
+    paragraphs: [
+      "Bank channels and partner systems publish categorized transactions onto Kafka. In this repo the stand-in is the mock producer (tools/mock-producer, or the in-app mock-producer profile) — a real deployment would point the actual upstream service at the same topic with no engine changes.",
+    ],
+    bullets: ["Topic: fraud.transactions.categorized.v1, keyed by customerId", "Contract: tools/upstream/transaction-event.v1.schema.json"],
+    code: ["tools/mock-producer/", "tools/upstream/"],
+  },
+  kafkaIn: {
+    title: "Kafka — events in",
+    paragraphs: [
+      "Six partitions, keyed by customerId. The key is load-bearing: it pins one customer's payments to a single partition so they arrive in order — the velocity and travel checks depend on that ordering. Poison messages (bad schema) go to the .dlt dead-letter topic instead of stalling processing.",
+    ],
+    bullets: ["Delivery is at-least-once: duplicates are expected and handled downstream", "The fraud group id is shared by all app instances"],
+    code: ["compose.yaml (kafka service)", "adapter/in/kafka/"],
+  },
+  listener: {
+    title: "Ingestion — validate, then hand off",
+    paragraphs: [
+      "The listener deserializes each message explicitly (no magic type headers), validates it against the schema (amount as string, MCC format, known enums, schemaVersion = 1), and converts it to a domain transaction. Invalid payloads are published to the DLT and acknowledged; infrastructure failures propagate unacknowledged for container retry with exponential backoff.",
+    ],
+    bullets: ["Idempotency starts here: the eventId is claimed in Postgres before any evaluation", "Manual acks only after successful handling"],
+    code: ["adapter/in/kafka/TransactionEventListener.java", "adapter/in/kafka/PayloadMapper.java"],
+  },
+  engine: {
+    title: "Rule engine — the heart",
+    paragraphs: [
+      "For each transaction: load the current ruleset snapshot, work out which history signals the enabled rules need, load that history once, run every rule as a pure function over the immutable snapshot, isolate failures (a throwing rule becomes an Errored outcome, never a crash), sum ACTIVE rule points (capped at 100), then decide ALLOW / REVIEW / BLOCK.",
+      "Rules receive no clock, no database, no randomness — same transaction + same history + same ruleset always gives the same answer, which is what makes replay meaningful. If ML is on, its score is computed here too (SHADOW records it; ACTIVE blends it only inside the REVIEW band).",
+    ],
+    bullets: ["8 rules in domain/rules, thresholds from DB params (runtime-tunable)", "Error policy: fail-open by default, optional fail-closed escalation"],
+    code: ["application/engine/RuleEngineImpl.java", "domain/rules/", "application/engine/RuleRegistryImpl.java"],
+  },
+  postgres: {
+    title: "PostgreSQL — the system of record",
+    paragraphs: [
+      "Transactions, evaluations with their flags and rule errors, the processed-event idempotency ledger, rule definitions (+ audit), outcomes, ML scores, AI configuration, and the outbox. Flyway migrations V1–V6 evolve the schema; nothing is ever updated in place for outcomes or evaluations (corrections append).",
+    ],
+    bullets: ["Idempotency is a primary key, not memory — it survives restarts and rebalances", "Nightly retention prunes ledgers/outbox and (optionally) old transactions"],
+    code: ["db/migration/V1…V6", "adapter/out/persistence/", "config/RetentionCleanup.java"],
+  },
+  outbox: {
+    title: "Outbox relay — reliable publishing",
+    paragraphs: [
+      "When an evaluation is flagged, its notification row is written in the same database transaction as the evaluation itself. A relay then polls every second, publishes to Kafka, and marks rows published. A crash can therefore delay a notification but never lose it — at the cost of occasional duplicates, which consumers dedupe on the evaluationId idempotency key.",
+    ],
+    bullets: ["Published rows are pruned after 7 days (unpublished never)", "Payload carries evaluationId both as a field and as a Kafka header"],
+    code: ["config/OutboxRelay.java", "adapter/out/kafka/FlagEventPublisher.java"],
+  },
+  kafkaOut: {
+    title: "Kafka — flags out",
+    paragraphs: [
+      "fraud.flags.raised.v1, keyed by customerId like the inbound topic. Downstream case systems consume flag notifications from here. Delivery is at-least-once by design (see Outbox) — consumers must dedupe on evaluationId.",
+    ],
+    bullets: ["Only flagged evaluations are published", "Published only after the evaluation transaction commits (via outbox)"],
+    code: ["adapter/out/kafka/FlagEventPublisher.java"],
+  },
+  api: {
+    title: "REST API — the only door in",
+    paragraphs: [
+      "All reads and writes go through /api/v1: synchronous evaluations, flag search (keyset-paginated — no offset drift), rule administration, replay, outcome capture, AI config, and the feature export for training. Errors are RFC 9457 problem+json. Every endpoint requires a Keycloak JWT with the right scope in the secure profile; the local profile disables auth for development only.",
+    ],
+    bullets: ["Scopes: fraud:read (view), fraud:write (evaluate/record), fraud:admin (rules/config/replay)", "Controllers are thin: HTTP ↔ use-case mapping only, no business logic"],
+    code: ["adapter/in/rest/*", "config/SecurityConfig.java", "config/RateLimitConfig.java"],
+  },
+  ui: {
+    title: "Operator UI — this page",
+    paragraphs: [
+      "A single static page (no build step, no framework) served by the app itself: live flags with evidence, rule administration, a transaction tester, outcome recording, the Detection Lab, and this architecture view. In secure mode it logs in via Keycloak using Authorization Code + PKCE (public client, no secret in the browser) and gates controls by scope — the server still enforces every scope regardless.",
+    ],
+    bullets: ["Tokens live in sessionStorage only; API calls attach the bearer token and refresh transparently", "All dynamic text is inserted via textContent (no HTML injection surface)"],
+    code: ["src/main/resources/static/", "adapter/in/ui/UiController.java"],
+  },
+  keycloak: {
+    title: "Keycloak — who are you, and what may you do?",
+    paragraphs: [
+      "The identity provider. It issues JWTs carrying fraud:read / fraud:write / fraud:admin scopes; the API validates them on every call and the UI hides controls the signed-in user can't use. Provisioning is scripted (tools/scripts/setup-keycloak.sh) — including the lesson that scopes must be optional client scopes, or every token silently gets all of them.",
+    ],
+    bullets: ["Browser client: fraud-ui (public, PKCE) · service client: fraud-engine (confidential)", "Runs only under the secure profile in production-like deployments"],
+    code: ["tools/scripts/setup-keycloak.sh", "src/main/resources/application-secure.yaml"],
+  },
+  ml: {
+    title: "ML scorer — optional risk probability",
+    paragraphs: [
+      "A gradient-boosting model trained offline (tools/ml) and exported to ONNX, scored behind a port so the domain never sees it. It consumes the frozen feature snapshot and returns a fraud probability. SHADOW mode records scores for later measurement against outcomes; ACTIVE mode blends it into the decision only inside the REVIEW band. Model, feature-schema and config versions are persisted with every score.",
+    ],
+    bullets: ["No artifact ships in this repo yet — with none configured, scoring simply returns 'unavailable' and rules decide alone", "Fail-open by default: model trouble never blocks payments"],
+    code: ["domain/port/ModelScorerPort.java", "adapter/out/ml/OnnxModelScorer.java", "tools/ml/"],
+  },
+  analyst: {
+    title: "Analyst copilot — a writing assistant, not a judge",
+    paragraphs: [
+      "On demand, it reads one evaluation's evidence and drafts a structured summary (indicators, supporting evidence, limitations, suggested next step) for a human analyst. It is advisory only: it cannot approve, block, or change any rule, and its output is validated and stored separately from the decision.",
+    ],
+    bullets: ["System prompt treats evidence as untrusted data (prompt-injection guard)", "Structured-output failures fall back to a tolerant plain-text parse, then to a clean 502"],
+    code: ["domain/port/AnalystAssistantPort.java", "adapter/out/ai/SpringAiAnalystAssistant.java"],
+  },
+  ollama: {
+    title: "Ollama / OpenAI — the language model itself",
+    paragraphs: [
+      "The LLM backend for the copilot. By default this is a local Ollama container (host port 11435 → container 11434) running llama3.2:1b-instruct-q4_K_M — transaction details never leave the machine. Pointing the OpenAI-compatible base URL at api.openai.com is possible but sends evaluation evidence off-premises, so it needs a data-processing agreement first.",
+    ],
+    bullets: ["Native Ollama and OpenAI-compatible endpoints both supported (fraud.ai.analyst.provider)", "App startup never depends on it: pull strategy is NEVER, models are provisioned by the ollama-init service"],
+    code: ["compose.yaml (ollama, ollama-init)", "application.yaml (spring.ai.*)"],
+  },
+};
+
+function selectArchComponent(id) {
+  const comp = ARCH_COMPONENTS[id];
+  if (!comp) return;
+  document.querySelectorAll(".arch-node").forEach((n) => {
+    n.classList.toggle("is-selected", n.dataset.comp === id);
+  });
+  $("arch-detail-title").textContent = comp.title;
+  const body = $("arch-detail-body");
+  body.replaceChildren();
+  for (const text of comp.paragraphs) {
+    const p = document.createElement("p");
+    p.textContent = text;
+    body.appendChild(p);
+  }
+  if (comp.bullets && comp.bullets.length) {
+    const ul = document.createElement("ul");
+    for (const b of comp.bullets) {
+      const li = document.createElement("li");
+      li.textContent = b;
+      ul.appendChild(li);
+    }
+    body.appendChild(ul);
+  }
+  if (comp.code && comp.code.length) {
+    const refs = document.createElement("p");
+    refs.className = "arch-code-refs";
+    refs.textContent = "Where to look: " + comp.code.join("  ·  ");
+    body.appendChild(refs);
+  }
+}
+
+document.querySelectorAll(".arch-node").forEach((node) => {
+  node.addEventListener("click", () => selectArchComponent(node.dataset.comp));
+  node.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectArchComponent(node.dataset.comp); }
+  });
+});
+selectArchComponent("engine");

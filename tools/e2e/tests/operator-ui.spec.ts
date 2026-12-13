@@ -99,6 +99,42 @@ test('ai view: stage explorer and live config status', async ({ page }) => {
   await expect(page.locator('.ai-modes')).toContainText('ACTIVE');
 });
 
+test('architecture view: diagram nodes explain components', async ({ page }) => {
+  await page.goto('/#architecture');
+  await expect(page.getByRole('heading', { name: 'How everything fits together' })).toBeVisible();
+  await page.locator('[data-comp="engine"]').click();
+  await expect(page.locator('#arch-detail')).toContainText('RuleEngineImpl');
+  await page.locator('[data-comp="keycloak"]').click();
+  await expect(page.locator('#arch-detail')).toContainText('PKCE');
+  await expect(page.locator('#arch-detail')).toContainText('setup-keycloak');
+  await expect(page.locator('.scope-table').first()).toContainText('fraud:admin');
+});
+
+test('auth: secure mode shows login and starts PKCE flow', async ({ page }) => {
+  await page.route('**/auth/config', async (route) => {
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        authEnabled: true,
+        issuer: 'https://issuer.example/realms/fraud',
+        clientId: 'fraud-ui',
+        scopes: ['openid', 'fraud:read', 'fraud:write', 'fraud:admin'],
+      }),
+    });
+  });
+  await page.goto('/');
+  const login = page.locator('#login-btn');
+  await expect(login).toBeVisible({ timeout: 15_000 });
+  // Capture the outgoing authorize request (navigation to the fake issuer then fails).
+  const authorizeUrl = page.waitForRequest((r) => r.url().includes('issuer.example'), { timeout: 15_000 });
+  await login.click().catch(() => { /* expected: fake issuer is unreachable */ });
+  const req = await authorizeUrl;
+  expect(req.url()).toContain('/protocol/openid-connect/auth');
+  expect(req.url()).toContain('code_challenge=');
+  expect(req.url()).toContain('code_challenge_method=S256');
+  expect(req.url()).toContain('client_id=fraud-ui');
+});
+
 test('rules panel renders a card per seeded rule with hit rates', async ({ page }) => {
   await page.goto('/');
   const cards = page.locator('article.rule-card');

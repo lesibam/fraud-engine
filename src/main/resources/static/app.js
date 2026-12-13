@@ -24,8 +24,21 @@ function fmtTime(iso) {
 }
 
 /* RFC 9457 problem+json: {title, status, detail, errors?:[{field,message}]} */
-async function fetchJson(url, options) {
-  const res = await fetch(url, options);
+async function fetchJson(url, options = {}) {
+  const doFetch = () => {
+    const headers = { ...(options.headers || {}) };
+    if (authState.accessToken) headers.Authorization = `Bearer ${authState.accessToken}`;
+    return fetch(url, { ...options, headers });
+  };
+  let res = await doFetch();
+  if (res.status === 401 && authState.enabled && authState.refreshToken) {
+    if (await refreshAccessToken()) res = await doFetch();
+  }
+  if (res.status === 401 && authState.enabled) {
+    clearTokens();
+    updateAuthArea();
+    applyRbac();
+  }
   const text = await res.text();
   let body = null;
   try { body = text ? JSON.parse(text) : null; } catch { body = null; }
@@ -60,6 +73,7 @@ function flagsPageUrl() {
 
 async function loadFlags() {
   const status = $("flags-status");
+  if (authState.enabled && !authState.accessToken) { status.textContent = "Login required to view flags."; return; }
   try {
     const [page, kpiPage] = await Promise.all([
       fetchJson(flagsPageUrl()),
@@ -235,6 +249,7 @@ let rulesCache = []; // last GET /rules payload; PUT sends params from here
 
 async function loadRules() {
   const status = $("rules-status");
+  if (authState.enabled && !authState.accessToken) { status.textContent = "Login required to view rules."; return; }
   try {
     const rules = await fetchJson("/api/v1/rules");
     rulesCache = Array.isArray(rules) ? rules : [];
@@ -332,6 +347,7 @@ function renderRules(errorByRule) {
     grid.appendChild(card);
   }
   renderRuleKpi();
+  if (typeof applyRbac === "function") applyRbac();
 }
 
 /* ---------------- Panel 3: test a transaction ---------------- */
@@ -481,9 +497,193 @@ async function loadCurrentOutcome() {
   }
 }
 
+
+/* ---------------- authentication (OIDC + PKCE, RBAC) ----------------
+   The UI is a public client: Authorization Code flow with PKCE against Keycloak.
+   Tokens live in sessionStorage only; the server still enforces every scope —
+   the gating here is UX, not security. In local (auth-disabled) mode everything
+   behaves exactly as before. */
+const authState = { enabled: false, issuer: "", clientId: "fraud-ui", accessToken: null, refreshToken: null, idToken: null, username: null, scopes: new Set() };
+
+function b64url(bytes) {
+  let s = "";
+  bytes.forEach((b) => { s += String.fromCharCode(b); });
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function randomB64Url(n) {
+  const a = new Uint8Array(n);
+  crypto.getRandomValues(a);
+  return b64url(a);
+}
+async function sha256B64Url(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return b64url(new Uint8Array(buf));
+}
+function jwtPayload(token) {
+  try {
+    const part = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(part + "=".repeat((4 - (part.length % 4)) % 4)));
+  } catch { return {}; }
+}
+function persistTokens() {
+  try {
+    sessionStorage.setItem("fraud.auth.tokens", JSON.stringify({
+      accessToken: authState.accessToken, refreshToken: authState.refreshToken, idToken: authState.idToken,
+    }));
+  } catch { /* storage unavailable */ }
+}
+function clearTokens() {
+  authState.accessToken = null; authState.refreshToken = null; authState.idToken = null;
+  authState.username = null; authState.scopes = new Set();
+  try { sessionStorage.removeItem("fraud.auth.tokens"); } catch { /* ignore */ }
+}
+function applyTokenResponse(data) {
+  if (!data || !data.access_token) return false;
+  authState.accessToken = data.access_token;
+  if (data.refresh_token) authState.refreshToken = data.refresh_token;
+  if (data.id_token) authState.idToken = data.id_token;
+  const claims = jwtPayload(authState.accessToken);
+  authState.username = claims.preferred_username || claims.sub || null;
+  // Scopes come from the scope claim (service clients) and/or realm roles (browser users).
+  const fromRoles = ((claims.realm_access || {}).roles || []).filter((r) => String(r).startsWith("fraud:"));
+  authState.scopes = new Set([...String(claims.scope || "").split(" ").filter(Boolean), ...fromRoles]);
+  persistTokens();
+  return true;
+}
+function tokenExpiringSoon() {
+  if (!authState.accessToken) return true;
+  const exp = jwtPayload(authState.accessToken).exp;
+  return !exp || exp * 1000 - Date.now() < 60_000;
+}
+async function refreshAccessToken() {
+  if (!authState.refreshToken) return false;
+  try {
+    const res = await fetch(authState.issuer + "/protocol/openid-connect/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "refresh_token", client_id: authState.clientId, refresh_token: authState.refreshToken,
+      }),
+    });
+    if (!res.ok) { clearTokens(); return false; }
+    const ok = applyTokenResponse(await res.json());
+    updateAuthArea(); applyRbac();
+    return ok;
+  } catch { return false; }
+}
+async function exchangeCode(code) {
+  const verifier = sessionStorage.getItem("fraud.pkce_verifier");
+  try {
+    const res = await fetch(authState.issuer + "/protocol/openid-connect/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "authorization_code", client_id: authState.clientId, code,
+        redirect_uri: window.location.origin + "/", code_verifier: verifier || "",
+      }),
+    });
+    if (!res.ok) return false;
+    return applyTokenResponse(await res.json());
+  } catch { return false; }
+}
+async function login() {
+  const verifier = randomB64Url(48);
+  const challenge = await sha256B64Url(verifier);
+  try {
+    sessionStorage.setItem("fraud.pkce_verifier", verifier);
+    sessionStorage.setItem("fraud.pkce_state", "state-" + randomB64Url(12));
+  } catch { /* ignore */ }
+  const qs = new URLSearchParams({
+    client_id: authState.clientId, response_type: "code",
+    scope: "openid",
+    redirect_uri: window.location.origin + "/",
+    code_challenge: challenge, code_challenge_method: "S256",
+    state: "state-" + randomB64Url(12),
+  });
+  window.location.href = authState.issuer + "/protocol/openid-connect/auth?" + qs.toString();
+}
+function logout() {
+  const params = new URLSearchParams({ post_logout_redirect_uri: window.location.origin + "/" });
+  if (authState.idToken) params.set("id_token_hint", authState.idToken);
+  const url = authState.issuer ? authState.issuer + "/protocol/openid-connect/logout?" + params.toString() : null;
+  clearTokens();
+  if (url) window.location.href = url; else { updateAuthArea(); applyRbac(); }
+}
+const canScope = (scope) => !authState.enabled || authState.scopes.has(scope);
+function applyRbac() {
+  const write = canScope("fraud:write"), admin = canScope("fraud:admin");
+  const tx = $("tx-submit"); if (tx) tx.disabled = !write;
+  const oc = $("outcome-submit"); if (oc) oc.disabled = !write;
+  document.querySelectorAll(".rule-card input, .rule-card select").forEach((elx) => { elx.disabled = !admin; });
+}
+function updateAuthArea() {
+  const area = $("auth-area");
+  if (!area) return;
+  area.replaceChildren();
+  if (!authState.enabled) {
+    area.appendChild(el("span", "local mode · auth off", "auth-note"));
+    return;
+  }
+  if (!authState.accessToken) {
+    const btn = el("button", "Log in", "btn-auth");
+    btn.id = "login-btn";
+    btn.type = "button";
+    btn.addEventListener("click", login);
+    area.appendChild(btn);
+    return;
+  }
+  const chip = el("span", null, "user-chip");
+  chip.appendChild(el("span", authState.username || "user", "user-name"));
+  for (const s of [...authState.scopes].filter((x) => x.startsWith("fraud:"))) {
+    chip.appendChild(el("span", s.replace("fraud:", ""), "scope-badge"));
+  }
+  area.appendChild(chip);
+  const out = el("button", "Log out", "btn-auth btn-secondary");
+  out.type = "button";
+  out.addEventListener("click", logout);
+  area.appendChild(out);
+}
+async function initAuth() {
+  let cfg = null;
+  try {
+    const res = await fetch("/auth/config");
+    if (res.ok) cfg = await res.json();
+  } catch { /* offline/static preview */ }
+  if (!cfg || !cfg.authEnabled) {
+    authState.enabled = false;
+    updateAuthArea();
+    applyRbac();
+    return;
+  }
+  authState.enabled = true;
+  authState.issuer = String(cfg.issuer || "").replace(/\/+$/, "");
+  authState.clientId = cfg.clientId || "fraud-ui";
+  try {
+    const stored = JSON.parse(sessionStorage.getItem("fraud.auth.tokens") || "null");
+    if (stored && stored.accessToken) {
+      authState.accessToken = stored.accessToken;
+      authState.refreshToken = stored.refreshToken;
+      authState.idToken = stored.idToken;
+      const claims = jwtPayload(stored.accessToken);
+      authState.username = claims.preferred_username || claims.sub || null;
+      const storedRoles = ((claims.realm_access || {}).roles || []).filter((r) => String(r).startsWith("fraud:"));
+      authState.scopes = new Set([...String(claims.scope || "").split(" ").filter(Boolean), ...storedRoles]);
+    }
+  } catch { /* ignore */ }
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("code")) {
+    await exchangeCode(params.get("code"));
+    try { history.replaceState({}, "", window.location.pathname + window.location.hash); } catch { /* ignore */ }
+  } else if (authState.accessToken && tokenExpiringSoon() && authState.refreshToken) {
+    await refreshAccessToken();
+  }
+  updateAuthArea();
+  applyRbac();
+}
+
 /* ---------------- view switching (Dashboard <-> Detection Lab) ---------------- */
-const VIEW_IDS = { dashboard: "dashboard-view", lab: "lab", ai: "ai-view" };
-const NAV_IDS = { dashboard: "nav-dash", lab: "nav-lab", ai: "nav-ai" };
+const VIEW_IDS = { dashboard: "dashboard-view", lab: "lab", ai: "ai-view", arch: "arch-view" };
+const NAV_IDS = { dashboard: "nav-dash", lab: "nav-lab", ai: "nav-ai", arch: "nav-arch" };
 
 function showView(name) {
   const view = VIEW_IDS[name] ? name : "dashboard";
@@ -504,7 +704,12 @@ function showView(name) {
 $("nav-dash").addEventListener("click", () => showView("dashboard"));
 $("nav-lab").addEventListener("click", () => showView("lab"));
 $("nav-ai").addEventListener("click", () => showView("ai"));
-if (window.location.hash === "#lab" || window.location.hash === "#ai") showView(window.location.hash.slice(1));
+$("nav-arch").addEventListener("click", () => showView("arch"));
+{
+  const h = window.location.hash.slice(1);
+  const initial = h === "architecture" ? "arch" : h;
+  if (VIEW_IDS[initial]) showView(initial);
+}
 $("f-externalId").value = newExternalId();
 $("f-occurredAt").value = defaultOccurredAt();
 $("tx-form").addEventListener("submit", submitTransaction);
@@ -521,6 +726,5 @@ $("flags-pagesize").addEventListener("change", (e) => {
 function tickClock() { const c = $("clock"); if (c) c.textContent = new Date().toLocaleTimeString(); }
 tickClock();
 setInterval(tickClock, 1000);
-loadFlags();
-loadRules();
+initAuth().catch(() => { /* auth discovery is best-effort in local preview */ }).finally(() => { loadFlags(); loadRules(); });
 setInterval(loadFlags, 3000);

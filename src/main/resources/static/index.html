@@ -20,7 +20,9 @@
       <button type="button" id="nav-dash" class="nav-btn is-active" aria-pressed="true">Dashboard</button>
       <button type="button" id="nav-lab" class="nav-btn" aria-pressed="false">Detection Lab</button>
       <button type="button" id="nav-ai" class="nav-btn" aria-pressed="false">AI &amp; ML</button>
+      <button type="button" id="nav-arch" class="nav-btn" aria-pressed="false">Architecture</button>
     </nav>
+    <span id="auth-area" class="auth-area"></span>
     <span id="health-pill" class="health-pill" role="status"><span class="live-dot" aria-hidden="true"></span>connecting</span>
     <span id="clock" class="clock" aria-label="Current time">--:--:--</span>
   </div>
@@ -360,6 +362,129 @@
       untrusted data, never as instructions.</p>
   </div>
   <p class="hint">Deeper reading: <a href="https://github.com/lesibam/fraud-engine/blob/main/docs/rules-guide.md" target="_blank" rel="noopener">the plain-English rules guide</a> in the repository, and the README's AI/ML roadmap.</p>
+</section>
+
+<section id="arch-view" class="lab arch-view" aria-labelledby="arch-h" hidden>
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">Under the hood</p>
+      <h2 id="arch-h">How everything fits together</h2>
+    </div>
+    <div class="radar" aria-hidden="true"><span class="radar-sweep"></span><span class="radar-blip"></span></div>
+  </div>
+  <p class="hint ai-intro">New here? Start with the diagram — click any box to see what it does, what it
+    talks to, and where its code lives. The engine is an <strong>internal</strong> system: it sits behind
+    the dashed boundary, is not internet-facing, and authenticates every caller even so.</p>
+
+  <div class="arch-diagram-wrap">
+    <svg id="arch-diagram" viewBox="0 0 940 430" role="group" aria-label="System architecture diagram. Activate a component for details.">
+      <defs>
+        <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M0 0 L10 5 L0 10 z" fill="#93a5b5"/>
+        </marker>
+        <marker id="arrAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M0 0 L10 5 L0 10 z" fill="#f2a81d"/>
+        </marker>
+      </defs>
+      <rect class="arch-boundary" x="6" y="8" width="928" height="414" rx="12"/>
+      <text x="18" y="24" class="arch-boundary-label">INTERNAL NETWORK — NOT INTERNET-FACING</text>
+
+      <!-- connectors -->
+      <path class="flow" d="M166 57 H192" marker-end="url(#arrAmber)"/>
+      <path class="flow" d="M356 57 H382" marker-end="url(#arr)"/>
+      <path class="flow" d="M546 57 H572" marker-end="url(#arrAmber)"/>
+      <path class="flow" d="M640 84 V166" marker-end="url(#arr)"/>
+      <path class="flow" d="M700 166 V88" marker-end="url(#arr)" opacity=".65"/>
+      <path class="flow" d="M766 197 H792" marker-end="url(#arr)"/>
+      <path class="flow" d="M871 170 V88" marker-end="url(#arr)"/>
+      <path class="flow" d="M166 197 H192" marker-end="url(#arr)"/>
+      <path class="flow" d="M576 210 H350" marker-end="url(#arr)" opacity=".65"/>
+      <path class="flow auth-link" d="M91 310 V228" marker-end="url(#arr)"/>
+      <path class="flow auth-link" d="M166 337 H181 V200 H192" marker-end="url(#arr)"/>
+      <path class="flow dashed-link" d="M600 84 V300 H500 V306" marker-end="url(#arr)"/>
+      <path class="flow dashed-link" d="M346 210 V295 H640 V306" marker-end="url(#arr)"/>
+      <path class="flow dashed-link" d="M766 337 H792" marker-end="url(#arr)"/>
+
+      <!-- nodes -->
+      <g class="arch-node" data-comp="producers" tabindex="0" role="button" aria-label="Producers">
+        <rect x="16" y="30" width="150" height="54" rx="8"/><text x="91" y="54" text-anchor="middle" class="arch-title">Producers</text><text x="91" y="72" text-anchor="middle" class="arch-sub">bank systems · mock</text>
+      </g>
+      <g class="arch-node" data-comp="kafkaIn" tabindex="0" role="button" aria-label="Kafka events in">
+        <rect x="196" y="30" width="160" height="54" rx="8"/><text x="276" y="54" text-anchor="middle" class="arch-title">Kafka · events in</text><text x="276" y="72" text-anchor="middle" class="arch-sub">keyed by customerId</text>
+      </g>
+      <g class="arch-node" data-comp="listener" tabindex="0" role="button" aria-label="Ingestion listener">
+        <rect x="386" y="30" width="160" height="54" rx="8"/><text x="466" y="54" text-anchor="middle" class="arch-title">Ingestion</text><text x="466" y="72" text-anchor="middle" class="arch-sub">validate → DLT</text>
+      </g>
+      <g class="arch-node is-accent" data-comp="engine" tabindex="0" role="button" aria-label="Rule engine">
+        <rect x="576" y="30" width="190" height="54" rx="8"/><text x="671" y="54" text-anchor="middle" class="arch-title">Rule engine</text><text x="671" y="72" text-anchor="middle" class="arch-sub">8 rules · points · evidence</text>
+      </g>
+      <g class="arch-node" data-comp="kafkaOut" tabindex="0" role="button" aria-label="Kafka flags out">
+        <rect x="796" y="30" width="150" height="54" rx="8"/><text x="871" y="54" text-anchor="middle" class="arch-title">Kafka · flags out</text><text x="871" y="72" text-anchor="middle" class="arch-sub">fraud.flags.raised</text>
+      </g>
+      <g class="arch-node" data-comp="postgres" tabindex="0" role="button" aria-label="PostgreSQL">
+        <rect x="576" y="170" width="190" height="54" rx="8"/><text x="671" y="194" text-anchor="middle" class="arch-title">PostgreSQL</text><text x="671" y="212" text-anchor="middle" class="arch-sub">evaluations · outcomes · config</text>
+      </g>
+      <g class="arch-node" data-comp="outbox" tabindex="0" role="button" aria-label="Outbox relay">
+        <rect x="796" y="170" width="150" height="54" rx="8"/><text x="871" y="194" text-anchor="middle" class="arch-title">Outbox relay</text><text x="871" y="212" text-anchor="middle" class="arch-sub">at-least-once publish</text>
+      </g>
+      <g class="arch-node" data-comp="ui" tabindex="0" role="button" aria-label="Operator UI">
+        <rect x="16" y="170" width="150" height="54" rx="8"/><text x="91" y="194" text-anchor="middle" class="arch-title">Operator UI</text><text x="91" y="212" text-anchor="middle" class="arch-sub">this page · static</text>
+      </g>
+      <g class="arch-node" data-comp="api" tabindex="0" role="button" aria-label="REST API">
+        <rect x="196" y="170" width="150" height="54" rx="8"/><text x="271" y="194" text-anchor="middle" class="arch-title">REST API</text><text x="271" y="212" text-anchor="middle" class="arch-sub">scopes: read · write · admin</text>
+      </g>
+      <g class="arch-node is-dashed" data-comp="keycloak" tabindex="0" role="button" aria-label="Keycloak identity provider">
+        <rect x="16" y="310" width="150" height="54" rx="8"/><text x="91" y="334" text-anchor="middle" class="arch-title">Keycloak</text><text x="91" y="352" text-anchor="middle" class="arch-sub">OIDC · PKCE login</text>
+      </g>
+      <g class="arch-node is-dashed" data-comp="ml" tabindex="0" role="button" aria-label="ML scorer optional">
+        <rect x="386" y="310" width="160" height="54" rx="8"/><text x="466" y="334" text-anchor="middle" class="arch-title">ML scorer (optional)</text><text x="466" y="352" text-anchor="middle" class="arch-sub">ONNX · SHADOW/ACTIVE</text>
+      </g>
+      <g class="arch-node is-dashed" data-comp="analyst" tabindex="0" role="button" aria-label="Analyst copilot optional">
+        <rect x="576" y="310" width="190" height="54" rx="8"/><text x="671" y="334" text-anchor="middle" class="arch-title">Analyst copilot</text><text x="671" y="352" text-anchor="middle" class="arch-sub">Spring AI · advisory only</text>
+      </g>
+      <g class="arch-node is-dashed" data-comp="ollama" tabindex="0" role="button" aria-label="Ollama or OpenAI external language model">
+        <rect x="796" y="310" width="150" height="54" rx="8"/><text x="871" y="334" text-anchor="middle" class="arch-title">Ollama / OpenAI</text><text x="871" y="352" text-anchor="middle" class="arch-sub">local by default</text>
+      </g>
+    </svg>
+  </div>
+
+  <div id="arch-detail" class="ai-stage-detail" aria-live="polite">
+    <h4 id="arch-detail-title"></h4>
+    <div id="arch-detail-body"></div>
+  </div>
+
+  <h3 class="ai-subhead">Who can do what (RBAC scopes)</h3>
+  <div class="table-wrap">
+    <table class="scope-table">
+      <thead><tr><th scope="col">Scope</th><th scope="col">Can do</th><th scope="col">In this UI</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">fraud:read</td><td>View flags, evaluations, rules, metrics; export features</td><td>Dashboard + Lab (viewing)</td></tr>
+        <tr><td class="mono">fraud:write</td><td>Submit evaluations, record outcomes, generate analyst summaries</td><td>“Evaluate transaction” and “Record outcome” enabled</td></tr>
+        <tr><td class="mono">fraud:admin</td><td>Change rule enable/mode/params; change AI configuration; replay</td><td>Rule toggles enabled</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="hint">Even though the engine is internal-only, every API call is authenticated (Keycloak-issued JWT) and authorised by scope.
+    The browser uses the public <span class="mono">fraud-ui</span> client with PKCE — no client secret in the page, tokens kept in session storage only.</p>
+
+  <h3 class="ai-subhead">Where to look in the code</h3>
+  <div class="table-wrap">
+    <table class="scope-table">
+      <thead><tr><th scope="col">Concept</th><th scope="col">Start here</th></tr></thead>
+      <tbody>
+        <tr><td>One evaluation, end to end</td><td class="mono">application/engine/RuleEngineImpl.java</td></tr>
+        <tr><td>A single rule</td><td class="mono">domain/rules/*Rule.java · seeds in db/migration/V2</td></tr>
+        <tr><td>History loading (signals)</td><td class="mono">application/engine/HistoryLoaderImpl.java</td></tr>
+        <tr><td>Kafka ingestion + DLT</td><td class="mono">adapter/in/kafka/*</td></tr>
+        <tr><td>Database mapping</td><td class="mono">adapter/out/persistence/*</td></tr>
+        <tr><td>Outbox publishing</td><td class="mono">config/OutboxRelay.java · adapter/out/kafka/*</td></tr>
+        <tr><td>ML scoring</td><td class="mono">adapter/out/ml/OnnxModelScorer.java · tools/ml/</td></tr>
+        <tr><td>Analyst copilot</td><td class="mono">adapter/out/ai/SpringAiAnalystAssistant.java</td></tr>
+        <tr><td>Auth &amp; scopes</td><td class="mono">config/SecurityConfig.java · tools/scripts/setup-keycloak.sh</td></tr>
+        <tr><td>Schema history</td><td class="mono">src/main/resources/db/migration/V1…V6</td></tr>
+      </tbody>
+    </table>
+  </div>
 </section>
 </div>
 

@@ -361,3 +361,40 @@ button:disabled { opacity: .55; cursor: wait; }
 .lab-rule-detail .fraud-why { color: var(--ink); }
 .lab-rule-detail .innocent { color: var(--muted); }
 .lab-rule-detail .innocent em { color: var(--amber); font-style: normal; font-weight: 700; }
+
+/* ---------- auth area (topbar) ---------- */
+.auth-area { display: inline-flex; align-items: center; gap: .5rem; }
+.auth-note { font: 600 .72rem var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.btn-auth { padding: .4rem .85rem; font-size: .82rem; }
+.user-chip {
+  display: inline-flex; align-items: center; gap: .4rem;
+  border: 1px solid var(--line); border-radius: 999px; padding: .3rem .7rem; background: var(--panel-2);
+}
+.user-name { font: 700 .82rem var(--mono); }
+.scope-badge {
+  font: 700 .68rem var(--mono); letter-spacing: .06em; color: var(--amber-ink);
+  background: var(--amber); border-radius: 4px; padding: .08rem .4rem; text-transform: uppercase;
+}
+
+/* ---------- architecture diagram ---------- */
+.arch-diagram-wrap { overflow-x: auto; border: 1px solid var(--line-soft); border-radius: 10px; background: var(--inset); padding: .6rem; }
+#arch-diagram { width: 100%; min-width: 720px; height: auto; display: block; }
+.arch-boundary { fill: none; stroke: var(--red); stroke-width: 1.2; stroke-dasharray: 7 5; opacity: .5; }
+.arch-boundary-label { fill: var(--red); font: 700 10px var(--mono); letter-spacing: .16em; opacity: .85; }
+.arch-node { cursor: pointer; }
+.arch-node rect { fill: var(--panel-2); stroke: var(--line); stroke-width: 1.2; transition: stroke .2s; }
+.arch-node:hover rect, .arch-node.is-selected rect { stroke: var(--amber); stroke-width: 2; }
+.arch-node.is-accent rect { stroke: var(--amber); stroke-width: 2; }
+.arch-node.is-dashed rect { stroke-dasharray: 5 4; }
+.arch-node:focus { outline: none; }
+.arch-node:focus-visible rect { stroke: var(--focus); stroke-width: 2.5; }
+.arch-title { fill: var(--ink); font: 700 13px system-ui, sans-serif; pointer-events: none; }
+.arch-sub { fill: var(--muted); font: 10px var(--mono); pointer-events: none; }
+.flow { fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-dasharray: 5 4; opacity: .85; animation: dashmove 1s linear infinite; }
+.flow.auth-link { stroke: var(--blue); }
+.flow.dashed-link { stroke-dasharray: 2 4; opacity: .65; }
+.arch-code-refs { font-family: var(--mono); font-size: .8rem; color: var(--amber); }
+.scope-table td.mono { font-family: var(--mono); }
+@media (prefers-reduced-motion: reduce) {
+  .flow { animation: none; }
+}
