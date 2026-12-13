@@ -13,6 +13,15 @@ import org.springframework.security.web.SecurityFilterChain;
 @org.springframework.security.config.annotation.web.configuration.EnableWebSecurity
 public class SecurityConfig {
 
+    /** QA-D6: security headers on all responses (incl. static UI), overwriting via setHeader. */
+    @Bean
+    org.springframework.boot.web.servlet.FilterRegistrationBean<SecurityHeadersFilter> securityHeadersFilter() {
+        var registration = new org.springframework.boot.web.servlet.FilterRegistrationBean<>(
+                new SecurityHeadersFilter());
+        registration.setOrder(org.springframework.core.Ordered.LOWEST_PRECEDENCE);
+        return registration;
+    }
+
     @Bean
     @Profile("!secure")
     SecurityFilterChain localSecurityFilterChain(HttpSecurity http) throws Exception {
