@@ -112,7 +112,9 @@ services:
       kafka:
         condition: service_healthy
     environment:
-      SPRING_PROFILES_ACTIVE: local,docker
+      # Override to local,secure for auth — note the issuer-hostname caveat in README
+      # (containerised secure mode needs KC_HOSTNAME_URL + matching issuer-uri).
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-local,docker}
       DB_PASSWORD: ${DB_PASSWORD:-fraud}
       DB_URL: jdbc:postgresql://postgres:5432/fraud
       KAFKA_BOOTSTRAP_SERVERS: kafka:19094

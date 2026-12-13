@@ -86,6 +86,15 @@ done
 create_user reader "${READER_PASSWORD:-reader123}"
 create_user writer "${WRITER_PASSWORD:-writer123}"
 create_user adminuser "${ADMIN_PASSWORD_USER:-admin123}"
+# General Dru Zod (owner/admin account) — password via env ONLY, never committed:
+#   DRU_ZOD_PASSWORD=... ./tools/scripts/setup-keycloak.sh
+if [ -n "${DRU_ZOD_PASSWORD:-}" ]; then
+  curl -s -o /dev/null -w "user dru-zod:%{http_code}\n" -X POST "$KC/admin/realms/fraud/users" \
+    -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' \
+    -d "{\"username\":\"dru-zod\",\"firstName\":\"General\",\"lastName\":\"Dru Zod\",\"email\":\"dru-zod@example.com\",\"emailVerified\":true,\"enabled\":true,\"credentials\":[{\"type\":\"password\",\"value\":\"$DRU_ZOD_PASSWORD\",\"temporary\":false}]}" || true
+else
+  echo "user dru-zod: skipped (set DRU_ZOD_PASSWORD to create the owner account)"
+fi
 
 assign_roles() { # username role...
   local user="$1"; shift
@@ -103,6 +112,7 @@ assign_roles() { # username role...
 assign_roles reader "fraud:read"
 assign_roles writer "fraud:read" "fraud:write"
 assign_roles adminuser "fraud:read" "fraud:write" "fraud:admin"
+[ -n "${DRU_ZOD_PASSWORD:-}" ] && assign_roles dru-zod "fraud:read" "fraud:write" "fraud:admin"
 # Remove any fraud:* optional scopes previously granted to the browser client.
 if [ -n "${UI_CID:-}" ]; then
   for S in "fraud:read" "fraud:write" "fraud:admin"; do

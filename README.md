@@ -120,6 +120,14 @@ mvn spring-boot:run -Dspring-boot.run.profiles=secure
 
 Scopes: `fraud:read`, `fraud:write`, `fraud:admin`. The `local` profile (default) disables auth.
 
+**Enabling auth locally:** provision first (`tools/scripts/setup-keycloak.sh`, optionally with
+`DRU_ZOD_PASSWORD=…` to create the owner account `dru-zod` with all three roles — password via env only,
+never committed), then run the app with the `secure` profile
+(`java -jar target/fraud-engine-1.0.0-SNAPSHOT.jar --spring.profiles.active=secure`): the UI shows a
+**Log in** button and drives the Keycloak PKCE flow; without a token the API returns 401.
+(Containerised `secure` mode additionally needs the issuer hostname made consistent between browser and
+container — see the production checklist — so the host-run jar is the supported local secure setup.)
+
 ## CI pipelines (GitHub Actions)
 
 Build/test/validation only — **no deployment, image publishing, or releases**.
