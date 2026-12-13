@@ -55,7 +55,7 @@ test('flags table paginates forward and back', async ({ page }) => {
 });
 
 test('detection lab: sliders drive the gauge and rule explanations expand', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#lab');
   await expect(page.getByRole('heading', { name: 'Detection Lab' })).toBeVisible();
   await expect(page.locator('#lab-decision')).toHaveText('ALLOW');
 
@@ -79,7 +79,7 @@ test('detection lab: sliders drive the gauge and rule explanations expand', asyn
 });
 
 test('detection lab: story playthrough ends blocked', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#lab');
   await page.locator('#lab-play').click();
   await expect(page.locator('#lab-decision')).toHaveText('BLOCK', { timeout: 20_000 });
   await expect(page.locator('#lab-story')).toContainText('Blocked');

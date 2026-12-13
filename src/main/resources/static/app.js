@@ -481,7 +481,22 @@ async function loadCurrentOutcome() {
   }
 }
 
+/* ---------------- view switching (Dashboard <-> Detection Lab) ---------------- */
+function showView(name) {
+  const lab = name === "lab";
+  $("lab").hidden = !lab;
+  $("dashboard-view").hidden = lab;
+  for (const [id, active] of [["nav-dash", !lab], ["nav-lab", lab]]) {
+    const b = $(id);
+    if (b) { b.classList.toggle("is-active", active); b.setAttribute("aria-pressed", String(active)); }
+  }
+  try { history.replaceState(null, "", lab ? "#lab" : window.location.pathname); } catch { /* file:// etc */ }
+}
+
 /* ---------------- init ---------------- */
+$("nav-dash").addEventListener("click", () => showView("dashboard"));
+$("nav-lab").addEventListener("click", () => showView("lab"));
+if (window.location.hash === "#lab") showView("lab");
 $("f-externalId").value = newExternalId();
 $("f-occurredAt").value = defaultOccurredAt();
 $("tx-form").addEventListener("submit", submitTransaction);
