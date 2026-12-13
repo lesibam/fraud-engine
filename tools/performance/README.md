@@ -77,3 +77,19 @@ machine/JVM/DB placement alongside any results you quote.
 - `evaluations.js smoke` (2 VUs): 44 req/s, avg 38 ms, p95 63 ms, 0% errors.
 - `flags-read.js smoke`: 0% errors, median 6 ms; p95 261 ms driven by `/rules`
   full-window aggregates (known, see above).
+
+### 2026-12-13 steady run (`evaluations.js steady`, 10 VUs for 5m)
+
+- **11,258 requests, 37.5 req/s, 0% errors**; HTTP avg 241 ms, p95 625 ms, p99 1.11 s
+  (latency thresholds crossed). Engine timer averaged ~76 ms/evaluation over the run
+  (delta of `fraud_evaluation_duration_seconds_sum/count`) — the 20-customer pool
+  self-poisons velocity windows as the test runs (nearly every late request is
+  REVIEW/BLOCK, hence flagged), so later iterations carry heavier histories.
+- Peak app RSS ~998 MiB (limit 1280 MiB), no OOM.
+- **Outbox drain bottleneck found**: with ~100% of evaluations flagged, the backlog
+  grew to 9,048 pending (oldest 267 s) during the run and drained at only ~30/s
+  afterwards. `OutboxRelay` publishes serially (`publish()` blocks on the Kafka
+  future per row), capping drain below the flagged-ingest rate. Fix direction:
+  parallelise batch publishing (virtual threads) preserving per-customer ordering
+  as far as needed, or pipeline sends and mark published from callbacks. Until then,
+  the `fraud_outbox_pending`/`oldest_age` alerts are the guardrail.

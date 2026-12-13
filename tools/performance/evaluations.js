@@ -2,6 +2,7 @@
 //
 // Scenarios (env SCENARIO=smoke|load|stress):
 //   smoke   2 VUs, ~20s          — CI/quick sanity (strict thresholds)
+//   steady  ramp to 10 VUs, hold — gentle sustained load for ~5m (soak-lite)
 //   load    ramp to 25 VUs, ~2m  — sustained load; measured baselines in README.md
 //   stress  ramp to 200 VUs      — find the knee; latency thresholds relaxed on purpose
 //
@@ -20,6 +21,11 @@ export const options = {
       { duration: '5s', target: 2 },
       { duration: '15s', target: 2 },
       { duration: '5s', target: 0 },
+    ],
+    steady: [
+      { duration: '30s', target: 10 },
+      { duration: '4m', target: 10 },
+      { duration: '30s', target: 0 },
     ],
     load: [
       { duration: '30s', target: 25 },
@@ -40,6 +46,12 @@ export const options = {
 
 function thresholdsForScenario() {
   switch (__ENV.SCENARIO || 'smoke') {
+    case 'steady':
+      return {
+        http_req_failed: ['rate<0.01'],
+        http_req_duration: ['p(95)<300', 'p(99)<800'],
+        checks: ['rate>0.99'],
+      };
     case 'load':
       return {
         http_req_failed: ['rate<0.01'],
