@@ -3,146 +3,190 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fraud Engine — Operator UI</title>
+<title>Fraud Engine — Ops Command</title>
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-<header>
-  <h1>Fraud Engine</h1>
-  <p class="hint">Live flags, rule administration and ad-hoc evaluation.</p>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true">FE</div>
+    <div class="brand-text">
+      <p class="eyebrow">Ops Command</p>
+      <h1>Fraud Engine</h1>
+    </div>
+  </div>
+  <div class="topbar-status">
+    <span id="health-pill" class="health-pill" role="status"><span class="live-dot" aria-hidden="true"></span>connecting</span>
+    <span id="clock" class="clock" aria-label="Current time">--:--:--</span>
+  </div>
 </header>
 
-<main>
-  <section aria-labelledby="flags-h">
-    <h2 id="flags-h">Live flags</h2>
-    <p id="flags-status" class="status" aria-live="polite">Loading…</p>
-    <div class="table-wrap">
-      <table id="flags-table">
-        <caption class="visually-hidden">Most recent fraud flags, newest first. Activate a row to expand its evidence.</caption>
-        <thead>
-          <tr>
-            <th scope="col">Severity</th>
-            <th scope="col">Score</th>
-            <th scope="col">Rule</th>
-            <th scope="col">Customer</th>
-            <th scope="col">Decision</th>
-            <th scope="col">Reason</th>
-            <th scope="col">Occurred at</th>
-          </tr>
-        </thead>
-        <tbody id="flags-body">
-          <tr><td colspan="7">Loading flags…</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
+<section class="kpis" aria-label="Key indicators">
+  <div class="kpi">
+    <span class="kpi-value" id="kpi-flags">–</span>
+    <span class="kpi-label">Flags in window</span>
+    <span class="kpi-sub">latest 100, incl. shadow</span>
+  </div>
+  <div class="kpi kpi-critical">
+    <span class="kpi-value" id="kpi-critical">–</span>
+    <span class="kpi-label">Critical severity</span>
+    <span class="kpi-sub">needs immediate review</span>
+  </div>
+  <div class="kpi">
+    <span class="kpi-value" id="kpi-blocked">–</span>
+    <span class="kpi-label">Blocked decisions</span>
+    <span class="kpi-sub">in the same window</span>
+  </div>
+  <div class="kpi">
+    <span class="kpi-value" id="kpi-rules">–</span>
+    <span class="kpi-label">Rules active</span>
+    <span class="kpi-sub" id="kpi-rules-sub">of 8 seeded rules</span>
+  </div>
+</section>
 
-  <section aria-labelledby="rules-h">
-    <h2 id="rules-h">Rules</h2>
-    <p id="rules-status" class="status" aria-live="polite">Loading…</p>
-    <div id="rules-grid" class="rules-grid"></div>
-  </section>
+<main class="layout">
+  <div class="col-main">
+    <section aria-labelledby="flags-h">
+      <div class="section-head">
+        <h2 id="flags-h">Live flags</h2>
+        <p id="flags-status" class="status" aria-live="polite">Loading…</p>
+      </div>
+      <div class="table-wrap">
+        <table id="flags-table">
+          <caption class="visually-hidden">Most recent fraud flags, newest first. Activate a row to expand its evidence.</caption>
+          <thead>
+            <tr>
+              <th scope="col">Severity</th>
+              <th scope="col">Score</th>
+              <th scope="col">Rule</th>
+              <th scope="col">Customer</th>
+              <th scope="col">Decision</th>
+              <th scope="col">Reason</th>
+              <th scope="col">Occurred at</th>
+            </tr>
+          </thead>
+          <tbody id="flags-body">
+            <tr><td colspan="7">Loading flags…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
 
-  <section aria-labelledby="test-h">
-    <h2 id="test-h">Test a transaction</h2>
-    <form id="tx-form" novalidate>
-      <div class="field">
-        <label for="f-customerId">Customer ID</label>
-        <input id="f-customerId" name="customerId" required maxlength="64" value="CUST-00042" autocomplete="off">
+  <aside class="col-side">
+    <section aria-labelledby="rules-h">
+      <div class="section-head">
+        <h2 id="rules-h">Rules</h2>
+        <p id="rules-status" class="status" aria-live="polite">Loading…</p>
       </div>
-      <div class="field">
-        <label for="f-externalId">External ID (auto-generated)</label>
-        <input id="f-externalId" name="externalId" required maxlength="128" autocomplete="off">
-      </div>
-      <div class="field">
-        <label for="f-amount">Amount</label>
-        <input id="f-amount" name="amount" required inputmode="decimal" pattern="\d+(\.\d+)?" value="100.00">
-      </div>
-      <div class="field">
-        <label for="f-currency">Currency (3 letters)</label>
-        <input id="f-currency" name="currency" required maxlength="3" pattern="[A-Za-z]{3}" value="ZAR">
-      </div>
-      <div class="field">
-        <label for="f-merchantId">Merchant ID</label>
-        <input id="f-merchantId" name="merchantId" required maxlength="64" value="MER-9981" autocomplete="off">
-      </div>
-      <div class="field">
-        <label for="f-mcc">Merchant category code (MCC, 4 digits)</label>
-        <input id="f-mcc" name="merchantCategoryCode" required maxlength="4" pattern="\d{4}" value="5812" inputmode="numeric">
-      </div>
-      <div class="field">
-        <label for="f-country">Country (2 letters)</label>
-        <input id="f-country" name="country" required maxlength="2" pattern="[A-Za-z]{2}" value="ZA">
-      </div>
-      <div class="field">
-        <label for="f-channel">Channel</label>
-        <select id="f-channel" name="channel" required>
-          <option value="CARD_PRESENT">CARD_PRESENT</option>
-          <option value="CARD_NOT_PRESENT" selected>CARD_NOT_PRESENT</option>
-          <option value="ONLINE_TRANSFER">ONLINE_TRANSFER</option>
-          <option value="ATM">ATM</option>
-          <option value="MOBILE_WALLET">MOBILE_WALLET</option>
-          <option value="RECURRING">RECURRING</option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="f-category">Category</label>
-        <select id="f-category" name="category" required>
-          <option value="GROCERIES">GROCERIES</option>
-          <option value="FUEL">FUEL</option>
-          <option value="TRAVEL">TRAVEL</option>
-          <option value="ENTERTAINMENT" selected>ENTERTAINMENT</option>
-          <option value="UTILITIES">UTILITIES</option>
-          <option value="HEALTHCARE">HEALTHCARE</option>
-          <option value="TRANSFER">TRANSFER</option>
-          <option value="CASH_WITHDRAWAL">CASH_WITHDRAWAL</option>
-          <option value="GAMBLING">GAMBLING</option>
-          <option value="CRYPTO">CRYPTO</option>
-          <option value="OTHER">OTHER</option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="f-occurredAt">Occurred at</label>
-        <input id="f-occurredAt" name="occurredAt" type="datetime-local" required>
-      </div>
-      <div class="field actions">
-        <button type="submit" id="tx-submit">Evaluate transaction</button>
-      </div>
-    </form>
-    <div id="tx-result" aria-live="polite" aria-atomic="false"></div>
-  </section>
+      <div id="rules-grid" class="rules-grid"></div>
+    </section>
 
-  <section aria-labelledby="outcome-h">
-    <h2 id="outcome-h">Record outcome</h2>
-    <p class="hint">Record the confirmed disposition for an evaluation — these labels train and validate ML models. Corrections append a new version; history is preserved.</p>
-    <form id="outcome-form" novalidate>
-      <div class="field">
-        <label for="o-evaluationId">Evaluation ID</label>
-        <input id="o-evaluationId" name="evaluationId" required autocomplete="off" placeholder="from a Test-a-transaction result above">
+    <section aria-labelledby="test-h">
+      <div class="section-head">
+        <h2 id="test-h">Test a transaction</h2>
       </div>
-      <div class="field">
-        <label for="o-outcome">Outcome</label>
-        <select id="o-outcome" name="outcome" required>
-          <option value="CONFIRMED_FRAUD">Confirmed fraud</option>
-          <option value="LEGITIMATE">Legitimate</option>
-          <option value="INCONCLUSIVE">Inconclusive</option>
-        </select>
+      <form id="tx-form" novalidate>
+        <div class="field">
+          <label for="f-customerId">Customer ID</label>
+          <input id="f-customerId" name="customerId" required maxlength="64" value="CUST-00042" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="f-externalId">External ID (auto-generated)</label>
+          <input id="f-externalId" name="externalId" required maxlength="128" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="f-amount">Amount</label>
+          <input id="f-amount" name="amount" required inputmode="decimal" pattern="\d+(\.\d+)?" value="100.00">
+        </div>
+        <div class="field">
+          <label for="f-currency">Currency (3 letters)</label>
+          <input id="f-currency" name="currency" required maxlength="3" pattern="[A-Za-z]{3}" value="ZAR">
+        </div>
+        <div class="field">
+          <label for="f-merchantId">Merchant ID</label>
+          <input id="f-merchantId" name="merchantId" required maxlength="64" value="MER-9981" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="f-mcc">Merchant category code (MCC, 4 digits)</label>
+          <input id="f-mcc" name="merchantCategoryCode" required maxlength="4" pattern="\d{4}" value="5812" inputmode="numeric">
+        </div>
+        <div class="field">
+          <label for="f-country">Country (2 letters)</label>
+          <input id="f-country" name="country" required maxlength="2" pattern="[A-Za-z]{2}" value="ZA">
+        </div>
+        <div class="field">
+          <label for="f-channel">Channel</label>
+          <select id="f-channel" name="channel" required>
+            <option value="CARD_PRESENT">CARD_PRESENT</option>
+            <option value="CARD_NOT_PRESENT" selected>CARD_NOT_PRESENT</option>
+            <option value="ONLINE_TRANSFER">ONLINE_TRANSFER</option>
+            <option value="ATM">ATM</option>
+            <option value="MOBILE_WALLET">MOBILE_WALLET</option>
+            <option value="RECURRING">RECURRING</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="f-category">Category</label>
+          <select id="f-category" name="category" required>
+            <option value="GROCERIES">GROCERIES</option>
+            <option value="FUEL">FUEL</option>
+            <option value="TRAVEL">TRAVEL</option>
+            <option value="ENTERTAINMENT" selected>ENTERTAINMENT</option>
+            <option value="UTILITIES">UTILITIES</option>
+            <option value="HEALTHCARE">HEALTHCARE</option>
+            <option value="TRANSFER">TRANSFER</option>
+            <option value="CASH_WITHDRAWAL">CASH_WITHDRAWAL</option>
+            <option value="GAMBLING">GAMBLING</option>
+            <option value="CRYPTO">CRYPTO</option>
+            <option value="OTHER">OTHER</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="f-occurredAt">Occurred at</label>
+          <input id="f-occurredAt" name="occurredAt" type="datetime-local" required>
+        </div>
+        <div class="field actions">
+          <button type="submit" id="tx-submit">Evaluate transaction</button>
+        </div>
+      </form>
+      <div id="tx-result" aria-live="polite" aria-atomic="false"></div>
+    </section>
+
+    <section aria-labelledby="outcome-h">
+      <div class="section-head">
+        <h2 id="outcome-h">Record outcome</h2>
       </div>
-      <div class="field">
-        <label for="o-reason">Reason (optional)</label>
-        <input id="o-reason" name="reason" maxlength="2000" autocomplete="off">
-      </div>
-      <div class="field">
-        <label for="o-source">Source</label>
-        <input id="o-source" name="source" required maxlength="30" pattern="[A-Z0-9_]{1,30}" value="MANUAL" autocomplete="off">
-      </div>
-      <div class="field actions">
-        <button type="submit" id="outcome-submit">Record outcome</button>
-        <button type="button" id="outcome-load">Show current disposition</button>
-      </div>
-    </form>
-    <div id="outcome-result" aria-live="polite" aria-atomic="false"></div>
-  </section>
+      <p class="hint">Record the confirmed disposition for an evaluation — these labels train and validate ML models. Corrections append a new version; history is preserved.</p>
+      <form id="outcome-form" novalidate>
+        <div class="field">
+          <label for="o-evaluationId">Evaluation ID</label>
+          <input id="o-evaluationId" name="evaluationId" required autocomplete="off" placeholder="from a Test-a-transaction result above">
+        </div>
+        <div class="field">
+          <label for="o-outcome">Outcome</label>
+          <select id="o-outcome" name="outcome" required>
+            <option value="CONFIRMED_FRAUD">Confirmed fraud</option>
+            <option value="LEGITIMATE">Legitimate</option>
+            <option value="INCONCLUSIVE">Inconclusive</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="o-reason">Reason (optional)</label>
+          <input id="o-reason" name="reason" maxlength="2000" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="o-source">Source</label>
+          <input id="o-source" name="source" required maxlength="30" pattern="[A-Z0-9_]{1,30}" value="MANUAL" autocomplete="off">
+        </div>
+        <div class="field actions">
+          <button type="submit" id="outcome-submit">Record outcome</button>
+          <button type="button" id="outcome-load" class="btn-secondary">Show current disposition</button>
+        </div>
+      </form>
+      <div id="outcome-result" aria-live="polite" aria-atomic="false"></div>
+    </section>
+  </aside>
 </main>
 
 <script src="/app.js" defer></script>

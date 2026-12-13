@@ -9,6 +9,7 @@
 
 const $ = (id) => document.getElementById(id);
 const expandedFlags = new Set(); // flagIds the operator expanded; survives re-render on poll
+let seenFlagIds = null; // null until first successful load (initial paint does not flash)
 
 function el(tag, text, className) {
   const n = document.createElement(tag);
@@ -50,15 +51,39 @@ async function fetchJson(url, options) {
 async function loadFlags() {
   const status = $("flags-status");
   try {
-    const page = await fetchJson("/api/v1/flags?limit=25&includeShadow=true");
+    const page = await fetchJson("/api/v1/flags?limit=100&includeShadow=true");
     const items = (page && Array.isArray(page.items)) ? page.items : [];
     renderFlags(items);
+    renderKpis(items);
+    setHealthPill(true);
     status.textContent = items.length
-      ? `${items.length} flag(s) shown — updated ${new Date().toLocaleTimeString()}. Activate a row for evidence.`
+      ? `${Math.min(items.length, 25)} flag(s) shown — updated ${new Date().toLocaleTimeString()}. Activate a row for evidence.`
       : "No flags yet — updated " + new Date().toLocaleTimeString() + ".";
   } catch (err) {
+    setHealthPill(false);
     status.textContent = "Could not load flags: " + err.message;
   }
+}
+
+function setHealthPill(live) {
+  const pill = $("health-pill");
+  if (!pill) return;
+  pill.classList.toggle("is-live", live);
+  pill.classList.toggle("is-down", !live);
+  pill.lastChild.textContent = live ? " live" : " degraded";
+}
+
+function renderKpis(items) {
+  const set = (id, v) => { const n = $(id); if (n) n.textContent = String(v); };
+  set("kpi-flags", items.length);
+  set("kpi-critical", items.filter((f) => String(f.severity).toUpperCase() === "CRITICAL").length);
+  set("kpi-blocked", items.filter((f) => f.transactionDecision === "BLOCK").length);
+}
+
+function renderRuleKpi() {
+  const active = rulesCache.filter((r) => r.enabled).length;
+  const elNum = $("kpi-rules");
+  if (elNum) elNum.textContent = `${active}/${rulesCache.length || 8}`;
 }
 
 function severityBadge(sev) {
@@ -70,6 +95,7 @@ function renderFlags(items) {
   const body = $("flags-body");
   body.replaceChildren();
   if (!items.length) {
+    seenFlagIds = new Set();
     const tr = el("tr");
     const td = el("td", "No flags returned.");
     td.colSpan = 7;
@@ -77,8 +103,9 @@ function renderFlags(items) {
     body.appendChild(tr);
     return;
   }
-  for (const f of items) {
-    const row = el("tr", null, "flag-row");
+  const isNew = (f) => seenFlagIds !== null && !seenFlagIds.has(f.flagId);
+  for (const f of items.slice(0, 25)) {
+    const row = el("tr", null, isNew(f) ? "flag-row is-new" : "flag-row");
     row.tabIndex = 0;
     row.setAttribute("aria-expanded", String(expandedFlags.has(f.flagId)));
     row.setAttribute("aria-label", `Flag ${f.severity || ""} ${f.ruleId || ""}, activate to ${expandedFlags.has(f.flagId) ? "hide" : "show"} evidence`);
@@ -88,12 +115,12 @@ function renderFlags(items) {
     sevTd.appendChild(severityBadge(f.severity));
     if (f.shadow) { sevTd.appendChild(document.createTextNode(" ")); sevTd.appendChild(el("span", "SHADOW", "badge")); }
     row.appendChild(sevTd);
-    row.appendChild(el("td", String(f.score ?? "—")));
-    row.appendChild(el("td", `${f.ruleId || "—"} v${f.ruleVersion ?? "—"}`));
-    row.appendChild(el("td", f.customerId || "—"));
+    row.appendChild(el("td", String(f.score ?? "—"), "mono"));
+    row.appendChild(el("td", `${f.ruleId || "—"} v${f.ruleVersion ?? "—"}`, "mono idcell"));
+    row.appendChild(el("td", f.customerId || "—", "mono idcell"));
     row.appendChild(el("td", f.transactionDecision || "—", "decision"));
     row.appendChild(el("td", f.reason || "—"));
-    row.appendChild(el("td", fmtTime(f.occurredAt || f.createdAt)));
+    row.appendChild(el("td", fmtTime(f.occurredAt || f.createdAt), "mono"));
 
     const toggle = () => {
       if (expandedFlags.has(f.flagId)) expandedFlags.delete(f.flagId);
@@ -121,6 +148,7 @@ function renderFlags(items) {
       body.appendChild(detail);
     }
   }
+  seenFlagIds = new Set(items.map((f) => f.flagId));
 }
 
 /* ---------------- Panel 2: rules ---------------- */
@@ -173,6 +201,8 @@ function renderRules(errorByRule) {
       card.appendChild(p);
     }
 
+    const controls = el("div", null, "controls");
+    card.appendChild(controls);
     const enabledId = "enabled-" + id;
     const enabledLabel = el("label", "Enabled");
     enabledLabel.htmlFor = enabledId;
@@ -181,8 +211,8 @@ function renderRules(errorByRule) {
     enabled.id = enabledId;
     enabled.checked = !!rule.enabled;
     enabled.setAttribute("aria-label", `Enable ${id}`);
-    card.appendChild(enabledLabel);
-    card.appendChild(enabled);
+    controls.appendChild(enabledLabel);
+    controls.appendChild(enabled);
 
     const modeId = "mode-" + id;
     const modeLabel = el("label", "Mode");
@@ -196,8 +226,8 @@ function renderRules(errorByRule) {
       if ((rule.mode || "ACTIVE") === m) opt.selected = true;
       mode.appendChild(opt);
     }
-    card.appendChild(modeLabel);
-    card.appendChild(mode);
+    controls.appendChild(modeLabel);
+    controls.appendChild(mode);
 
     const apply = async () => {
       enabled.disabled = true; mode.disabled = true;
@@ -222,6 +252,7 @@ function renderRules(errorByRule) {
     mode.addEventListener("change", apply);
     grid.appendChild(card);
   }
+  renderRuleKpi();
 }
 
 /* ---------------- Panel 3: test a transaction ---------------- */
@@ -377,6 +408,9 @@ $("f-occurredAt").value = defaultOccurredAt();
 $("tx-form").addEventListener("submit", submitTransaction);
 $("outcome-form").addEventListener("submit", submitOutcome);
 $("outcome-load").addEventListener("click", loadCurrentOutcome);
+function tickClock() { const c = $("clock"); if (c) c.textContent = new Date().toLocaleTimeString(); }
+tickClock();
+setInterval(tickClock, 1000);
 loadFlags();
 loadRules();
 setInterval(loadFlags, 3000);
