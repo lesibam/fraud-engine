@@ -206,6 +206,6 @@ components:
         totalScore: { type: integer, minimum: 0, maximum: 100 }
         rulesetVersion: { type: string }
         evaluatedAt: { type: string, format: date-time }
-        status: { type: string, enum: [EVALUATED, ALREADY_PROCESSED] }
+        outcome: { type: string, enum: [EVALUATED, ALREADY_PROCESSED], description: "EVALUATED | ALREADY_PROCESSED (Kafka duplicates and DB wins; note duplicate-sync-POST wart in INTEGRATION_GUIDE §6)" }
         flags: { type: array, items: { type: object } }
         ruleErrors: { type: array, items: { type: object } }

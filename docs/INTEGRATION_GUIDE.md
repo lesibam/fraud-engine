@@ -52,7 +52,39 @@ If absent, the engine generates one — read it from the response/outbound heade
 | Outbox publish failure | retried next poll; duplicates possible after crash | dedupe on `evaluationId` |
 | Rule throws | recorded `Errored`, fail-open per config; other rules still score | none; error rate alerted |
 
-## 6. Onboarding checklist
+## 6. Scaling to N instances (verified 2026-12-13 with 2 instances)
+
+The app tier is stateless: instances share the DB primary and one Kafka consumer group
+(`fraud-engine`). Partitions split across instances (6 partitions → 3+3 at N=2; scale-out
+beyond partition count is idle). Per-customer ordering is preserved because a customer's
+partition is consumed by exactly one instance. Rule/AI config propagates to every instance
+within the 30 s poller interval (verified: a rule disabled via instance 1 stopped firing
+on instance 2 after ≤35 s; each instance serves its current snapshot meanwhile, so decisions
+can differ by ruleset version for <30 s after a change — evaluations record the version).
+
+Second instance locally (same image/network as the Compose `app`):
+
+```bash
+docker run -d --name fraud-engine-app2 --network fraud-engine_default \
+  -p 127.0.0.1:11081:11080 --memory=1280m --cpus=2 \
+  -e SPRING_PROFILES_ACTIVE=local,docker \
+  -e DB_URL=jdbc:postgresql://postgres:5432/fraud -e DB_PASSWORD=fraud \
+  -e KAFKA_BOOTSTRAP_SERVERS=kafka:19094 \
+  -e JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=55.0 -XX:+UseG1GC" \
+  fraud-engine:dev
+```
+
+Verified consistency behaviour at N=2:
+
+| Check | Result |
+|---|---|
+| Kafka duplicate `eventId` redelivery | exactly 1 evaluation (DB PK claim is global) |
+| REST duplicate `transactionId` across instances | exactly 1 stored evaluation; **wart (pre-existing, also single-instance)**: duplicate POST returns a fresh phantom evaluationId in the response — `GET /evaluations/{id}` returns the real one |
+| Rule toggle propagation | converged ≤35 s on both instances |
+| **Outbox flag publishing** | **systematic duplicates**: both relays publish the same rows (50 flagged burst → 100 messages / 50 distinct). Consumers must dedupe on `evaluationId` (contract §1B) — works, but 2× relay/Kafka load. Proper fix: claim rows atomically (`FOR UPDATE SKIP LOCKED` + `claimed_at`) before publishing — recommended before running N≥2 in production |
+| Paired steady load (10 VUs ×2, 5 min) | 11,015 requests, **0% errors**, no lost writes; aggregate ~37 req/s ≈ single-instance steady (37.5 req/s) on this dev VM — bottleneck is the shared 1-CPU Postgres/history load, not the app tier. Latency doubled (avg ~493 ms vs 241 ms) as both instances contend for the same DB |
+
+## 7. Onboarding checklist
 
 1. Register service in the bank catalogue (harvest `GET /api/v1` info doc).
 2. Create Keycloak client (client_credentials) with the least scope from §2.

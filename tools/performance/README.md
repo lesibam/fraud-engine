@@ -99,3 +99,15 @@ machine/JVM/DB placement alongside any results you quote.
   batch 200). Verified live with a 3,000-event all-flagged Kafka burst: ingest
   ~750/s, backlog peaked at 2,200 (oldest ~15 s) and drained in ~15 s
   (≈150 flags/s, ~5× the serial relay), ending at pending=0.
+
+### 2026-12-13 two-instance steady run (10 VUs × 2 instances, 5 min)
+
+Second app instance on :11081 sharing DB + consumer group (partitions 3+3).
+Inst1: 5,532 req, 18.4 req/s, avg 491 ms, p95 990 ms, 0% errors.
+Inst2: 5,483 req, 18.3 req/s, avg 495 ms, p95 1.02 s, 0% errors.
+Combined 11,015 req ≈ 36.7 req/s — **no aggregate gain** over the single-instance
+steady run (37.5 req/s): shared-DB/history contention is the bottleneck on this VM.
+No lost writes (132,477 transactions). Outbox backlog peaked 5,540 (oldest 150 s)
+during the run because both relays publish the same rows (systematic duplicates at
+N=2 — see INTEGRATION_GUIDE §6) and drained to 0 shortly after. Instance 2 removed
+after the test; single-instance stack restored.
