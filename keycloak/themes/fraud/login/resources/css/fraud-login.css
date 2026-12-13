@@ -133,3 +133,20 @@ input:focus-visible {
 .pf-v5-c-form-control:focus::after {
   border-bottom-color: #f2a81d !important;
 }
+
+/* Typed text must be readable on the dark inset (PF dark vars paint it near-black). */
+.pf-v5-c-form-control,
+input[type="text"],
+input[type="password"],
+input[type="email"] {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  caret-color: #f2a81d;
+}
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #ffffff !important;
+  caret-color: #ffffff;
+  transition: background-color 9999s ease-out;
+}
