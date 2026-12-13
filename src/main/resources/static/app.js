@@ -616,7 +616,13 @@ function applyRbac() {
   const oc = $("outcome-submit"); if (oc) oc.disabled = !write;
   document.querySelectorAll(".rule-card input, .rule-card select").forEach((elx) => { elx.disabled = !admin; });
 }
+function updateGate() {
+  const gate = $("auth-gate");
+  if (gate) gate.hidden = !(authState.enabled && !authState.accessToken);
+}
+
 function updateAuthArea() {
+  updateGate();
   const area = $("auth-area");
   if (!area) return;
   area.replaceChildren();
@@ -701,6 +707,7 @@ function showView(name) {
 }
 
 /* ---------------- init ---------------- */
+$("gate-login").addEventListener("click", login);
 $("nav-dash").addEventListener("click", () => showView("dashboard"));
 $("nav-lab").addEventListener("click", () => showView("lab"));
 $("nav-ai").addEventListener("click", () => showView("ai"));

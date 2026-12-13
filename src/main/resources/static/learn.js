@@ -73,7 +73,7 @@ const LAB_RULES = [
   {
     id: "blocklist",
     whyFraud: "These merchants, countries and categories are linked to fraud or sanctions at rates far above ordinary commerce.",
-    innocent: "Rarely innocent at transaction level — but miscategorised merchants do occur, which is why review/appeal exists.", name: "blocklist", nick: "on the never list",
+    innocent: "Rarely innocent at transaction level — but miscategorised merchants do occur, which is why review/appeal exists.", name: "blocklist", nick: "the Phantom Zone list",
     points: 60, severity: "CRITICAL",
     analogy: "Some places and categories are blocked in advance — no per-transaction judgement needed.",
     looksFor: "Merchant, country (e.g. KP), or business category (e.g. gambling MCC 7995) on the blocklist.",
@@ -248,7 +248,7 @@ async function playStory() {
     await sleepMs(wait);
     setLabControls({ amount: 24000, payments10: 8, spendHour: 80000, country: "KP", justUnder: 3 });
     await sleepMs(wait);
-    story.textContent = "Blocked — and every check wrote down exactly what it saw, so a reviewer can explain the decision in one sentence. Try the controls yourself now.";
+    story.textContent = "Blocked — consigned to the Phantom Zone. Every check wrote down exactly what it saw, so a reviewer can explain the decision in one sentence. Try the controls yourself now.";
   } finally {
     btn.disabled = false;
   }

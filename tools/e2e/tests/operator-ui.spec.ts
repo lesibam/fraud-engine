@@ -123,11 +123,15 @@ test('auth: secure mode shows login and starts PKCE flow', async ({ page }) => {
     });
   });
   await page.goto('/');
+  // Everything sits behind the gate until authenticated.
+  await expect(page.locator('#auth-gate')).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('#gate-login')).toBeVisible();
   const login = page.locator('#login-btn');
   await expect(login).toBeVisible({ timeout: 15_000 });
   // Capture the outgoing authorize request (navigation to the fake issuer then fails).
+  // Click the gate's own button — the overlay covers the topbar by design.
   const authorizeUrl = page.waitForRequest((r) => r.url().includes('issuer.example'), { timeout: 15_000 });
-  await login.click().catch(() => { /* expected: fake issuer is unreachable */ });
+  await page.locator('#gate-login').click().catch(() => { /* expected: fake issuer is unreachable */ });
   const req = await authorizeUrl;
   expect(req.url()).toContain('/protocol/openid-connect/auth');
   expect(req.url()).toContain('code_challenge=');

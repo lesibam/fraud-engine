@@ -7,11 +7,28 @@
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
+
+<div id="auth-gate" class="auth-gate" hidden>
+  <div class="gate-card">
+    <div class="gate-sigil" aria-hidden="true"><span>Z</span></div>
+    <p class="eyebrow">House of Zod · Kandor Command</p>
+    <h2>Restricted Access</h2>
+    <p class="gate-text">This console is restricted to authorised personnel of the houses.
+      Sign in with your credentials to proceed — all activity is logged.</p>
+    <button type="button" id="gate-login" class="btn-auth gate-btn">Sign in</button>
+    <div class="sigil-row" aria-hidden="true">
+      <span class="sigil"><span class="sigil-diamond">E</span>El · read</span>
+      <span class="sigil"><span class="sigil-diamond">V</span>Vex · write</span>
+      <span class="sigil"><span class="sigil-diamond">Z</span>Zod · admin</span>
+    </div>
+  </div>
+</div>
+
 <header class="topbar">
   <div class="brand">
-    <div class="brand-mark" aria-hidden="true">FE</div>
+    <div class="brand-mark" aria-hidden="true"><span>Z</span></div>
     <div class="brand-text">
-      <p class="eyebrow">Ops Command</p>
+      <p class="eyebrow">Kandor Command</p>
       <h1>Fraud Engine</h1>
     </div>
   </div>
@@ -456,11 +473,11 @@
   <h3 class="ai-subhead">Who can do what (RBAC scopes)</h3>
   <div class="table-wrap">
     <table class="scope-table">
-      <thead><tr><th scope="col">Scope</th><th scope="col">Can do</th><th scope="col">In this UI</th></tr></thead>
+      <thead><tr><th scope="col">Scope</th><th scope="col">House</th><th scope="col">Can do</th><th scope="col">In this UI</th></tr></thead>
       <tbody>
-        <tr><td class="mono">fraud:read</td><td>View flags, evaluations, rules, metrics; export features</td><td>Dashboard + Lab (viewing)</td></tr>
-        <tr><td class="mono">fraud:write</td><td>Submit evaluations, record outcomes, generate analyst summaries</td><td>“Evaluate transaction” and “Record outcome” enabled</td></tr>
-        <tr><td class="mono">fraud:admin</td><td>Change rule enable/mode/params; change AI configuration; replay</td><td>Rule toggles enabled</td></tr>
+        <tr><td class="mono">fraud:read</td><td>El — those who see</td><td>View flags, evaluations, rules, metrics; export features</td><td>Dashboard + Lab (viewing)</td></tr>
+        <tr><td class="mono">fraud:write</td><td>Vex — those who act</td><td>Submit evaluations, record outcomes, generate analyst summaries</td><td>“Evaluate transaction” and “Record outcome” enabled</td></tr>
+        <tr><td class="mono">fraud:admin</td><td>Zod — command authority</td><td>Change rule enable/mode/params; change AI configuration; replay</td><td>Rule toggles enabled</td></tr>
       </tbody>
     </table>
   </div>

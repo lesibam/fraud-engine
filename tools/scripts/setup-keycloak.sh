@@ -83,15 +83,27 @@ for R in "fraud:read" "fraud:write" "fraud:admin"; do
     -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' -d "{\"name\":\"$R\"}" || true
 done
 
+create_named_user() { # username firstName lastName password
+  curl -s -o /dev/null -w "user $1:%{http_code}\n" -X POST "$KC/admin/realms/fraud/users" \
+    -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' \
+    -d "{\"username\":\"$1\",\"firstName\":\"$2\",\"lastName\":\"$3\",\"email\":\"$1@example.com\",\"emailVerified\":true,\"enabled\":true,\"credentials\":[{\"type\":\"password\",\"value\":\"$4\",\"temporary\":false}]}" || true
+}
+
 create_user reader "${READER_PASSWORD:-reader123}"
 create_user writer "${WRITER_PASSWORD:-writer123}"
 create_user adminuser "${ADMIN_PASSWORD_USER:-admin123}"
-# General Dru Zod (owner/admin account) — password via env ONLY, never committed:
-#   DRU_ZOD_PASSWORD=... ./tools/scripts/setup-keycloak.sh
+# Krypton cast (demo accounts; passwords via env, demo defaults only for local use):
+#   dru-zod    General Dru-Zod  — House of Zod command: read+write+admin (password env-only, never committed)
+#   lyta-zod   Lyta Zod         — Sagittari commander:  read+write+admin
+#   seg-el     Seg-El           — resistance operative: read+write
+#   nyssa-vex  Nyssa Vex        — council observer:     read only
+#   adam-strange Adam Strange   — off-world ally:       read only
+create_named_user lyta-zod Lyta Zod "${LYTA_ZOD_PASSWORD:-lyta12345}"
+create_named_user seg-el Seg El "${SEG_EL_PASSWORD:-segel12345}"
+create_named_user nyssa-vex Nyssa Vex "${NYSSA_VEX_PASSWORD:-nyssa12345}"
+create_named_user adam-strange Adam Strange "${ADAM_STRANGE_PASSWORD:-adam12345}"
 if [ -n "${DRU_ZOD_PASSWORD:-}" ]; then
-  curl -s -o /dev/null -w "user dru-zod:%{http_code}\n" -X POST "$KC/admin/realms/fraud/users" \
-    -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' \
-    -d "{\"username\":\"dru-zod\",\"firstName\":\"General\",\"lastName\":\"Dru Zod\",\"email\":\"dru-zod@example.com\",\"emailVerified\":true,\"enabled\":true,\"credentials\":[{\"type\":\"password\",\"value\":\"$DRU_ZOD_PASSWORD\",\"temporary\":false}]}" || true
+  create_named_user dru-zod General "Dru Zod" "$DRU_ZOD_PASSWORD"
 else
   echo "user dru-zod: skipped (set DRU_ZOD_PASSWORD to create the owner account)"
 fi
@@ -112,6 +124,10 @@ assign_roles() { # username role...
 assign_roles reader "fraud:read"
 assign_roles writer "fraud:read" "fraud:write"
 assign_roles adminuser "fraud:read" "fraud:write" "fraud:admin"
+assign_roles lyta-zod "fraud:read" "fraud:write" "fraud:admin"
+assign_roles seg-el "fraud:read" "fraud:write"
+assign_roles nyssa-vex "fraud:read"
+assign_roles adam-strange "fraud:read"
 [ -n "${DRU_ZOD_PASSWORD:-}" ] && assign_roles dru-zod "fraud:read" "fraud:write" "fraud:admin"
 # Remove any fraud:* optional scopes previously granted to the browser client.
 if [ -n "${UI_CID:-}" ]; then

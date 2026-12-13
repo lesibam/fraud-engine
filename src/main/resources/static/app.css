@@ -398,3 +398,50 @@ button:disabled { opacity: .55; cursor: wait; }
 @media (prefers-reduced-motion: reduce) {
   .flow { animation: none; }
 }
+
+/* ---------- Krypton theme: starfield + crystal gate + house sigils ---------- */
+body {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(rgba(232, 238, 243, .055) 1px, transparent 1.4px),
+    radial-gradient(rgba(242, 168, 29, .05) 1px, transparent 1.6px);
+  background-size: 110px 110px, 170px 170px;
+  background-position: 0 0, 55px 80px;
+}
+.brand-mark { transform: rotate(45deg); border-radius: 7px; }
+.brand-mark span { transform: rotate(-45deg); display: block; }
+.auth-gate {
+  position: fixed; inset: 0; z-index: 60;
+  display: grid; place-items: center; padding: 1.25rem;
+  background: rgba(5, 8, 11, .86);
+  backdrop-filter: blur(7px);
+}
+.gate-card {
+  max-width: 460px; width: 100%; text-align: center;
+  background: linear-gradient(165deg, var(--panel-2), var(--panel) 55%);
+  border: 1px solid var(--line);
+  padding: 2.2rem 2rem 1.8rem;
+  clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 22px 100%, 0 calc(100% - 22px));
+}
+.gate-sigil {
+  width: 58px; height: 58px; margin: 0 auto 1rem;
+  transform: rotate(45deg);
+  border: 2px solid var(--amber); border-radius: 9px;
+  display: grid; place-items: center;
+  background: rgba(242, 168, 29, .1);
+}
+.gate-sigil span {
+  transform: rotate(-45deg);
+  font: 700 1.5rem var(--mono); color: var(--amber);
+}
+.gate-card h2 { margin: .3rem 0 .6rem; font-size: 1.35rem; letter-spacing: .02em; }
+.gate-text { color: var(--muted); font-size: .92rem; margin: 0 auto 1.3rem; max-width: 38ch; }
+.gate-btn { font-size: 1rem; padding: .7rem 1.6rem; }
+.sigil-row { display: flex; justify-content: center; gap: 1.4rem; margin-top: 1.6rem; flex-wrap: wrap; }
+.sigil { display: inline-flex; align-items: center; gap: .45rem; font: 600 .72rem var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.sigil-diamond {
+  display: inline-grid; place-items: center; width: 20px; height: 20px;
+  transform: rotate(45deg); border: 1px solid var(--amber); border-radius: 3px;
+  color: var(--amber); font: 700 .62rem var(--mono);
+}
+.sigil-diamond { text-indent: 0; }
