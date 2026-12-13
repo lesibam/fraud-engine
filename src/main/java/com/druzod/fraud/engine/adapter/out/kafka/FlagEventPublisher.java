@@ -87,8 +87,11 @@ public class FlagEventPublisher implements FlagPublisherPort {
             if (future != null) {
                 future.get(10, TimeUnit.SECONDS);
             }
-            log.debug("published flag event evaluation={} customer={} flags={} to {}",
-                    evaluation.id().value(), key, evaluation.flags().size(), topic);
+            // QA-D9(a): customer id hashed in logs (ADR 0006); the Kafka key itself stays the id.
+            log.debug("published flag event evaluation={} customerHash={} flags={} to {}",
+                    evaluation.id().value(),
+                    com.druzod.fraud.engine.application.engine.LogSafe.shortHash(key),
+                    evaluation.flags().size(), topic);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("interrupted publishing flag event to " + topic, e);

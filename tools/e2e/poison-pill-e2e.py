@@ -7,8 +7,8 @@ and asserts:
   * V1/V2 evaluated exactly once (duplicate eventId deduped)
   * partition does not stall: V2 (offset after the poisons) is evaluated
   * each poison class lands on <topic>.dlt
-  * invalid/DLT metrics increment; a numeric (non-string) amount is currently
-    coerced-and-accepted by Jackson (documented leniency, asserted as evaluated)
+  * invalid/DLT metrics increment; a numeric (non-string) amount violates the
+    wire contract ("amount is a decimal string", QA-D9) and is rejected to the DLT
 Exit 0 = all assertions passed.
 Env: BASE_URL (default http://localhost:11080), KAFKA_BOOTSTRAP (default localhost:19092)
 """
@@ -128,8 +128,8 @@ def main():
     for name in ["schema-v2", "bad-channel", "bad-amount", "missing-customer"]:
         s, _ = get_eval(poison_ids[name])
         check(f"poison {name} NOT evaluated", s == 404, f"(http {s})")
-    s, _ = wait_eval(poison_ids["amount-as-number"], timeout=15)
-    check("numeric amount coerced-and-accepted (documented leniency)", s == 200, f"(http {s})")
+    s, _ = get_eval(poison_ids["amount-as-number"])
+    check("poison amount-as-number NOT evaluated (strict string contract, QA-D9)", s == 404, f"(http {s})")
 
     invalid_after = metric("fraud_kafka_events_total")
     check("invalid metric incremented by >=6", invalid_after - invalid_before >= 6,

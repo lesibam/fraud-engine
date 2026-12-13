@@ -22,7 +22,7 @@ public record TransactionEventPayload(
         String transactionId,
         String externalId,
         String customerId,
-        String amount,
+        @tools.jackson.databind.annotation.JsonDeserialize(using = StrictAmountDeserializer.class) String amount,
         String currency,
         String merchantId,
         String merchantCategoryCode,

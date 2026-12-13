@@ -101,6 +101,17 @@ class TransactionEventListenerTest {
         verify(ack, times(1)).acknowledge();
     }
 
+    /** QA-D9(b): a numeric (non-string) amount violates the wire contract → DLT, no coercion. */
+    @Test
+    void numericAmountRejectedToDltNotCoerced() {
+        String numeric = VALID_JSON.replace("\"18450.0000\"", "18450.0");
+        listener.onMessage(record("CUST-00042", numeric, 11L), ack);
+
+        verify(kafkaTemplate, times(1)).send(eq(DLT), eq("CUST-00042"), eq(numeric));
+        verify(useCase, never()).handle(any());
+        verify(ack, times(1)).acknowledge();
+    }
+
     @Test
     void schemaInvalidPayloadRoutedToDltKeyedByCustomerIdWhenParseable() {
         String badEnum = VALID_JSON.replace("CARD_NOT_PRESENT", "PIGEON");

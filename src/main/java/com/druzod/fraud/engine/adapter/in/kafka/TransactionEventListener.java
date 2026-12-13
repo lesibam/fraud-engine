@@ -156,8 +156,11 @@ public class TransactionEventListener {
 
     private void routeToDlt(ConsumerRecord<String, String> record, InvalidPayloadException cause) {
         var key = dltKey(record);
-        log.warn("invalid payload at {} key={} offset={} partition={} -> routing to {} : {}",
-                record.topic(), record.key(), record.offset(), record.partition(),
+        // QA-D9(a): the record key is the customerId — log only its short hash (ADR 0006).
+        log.warn("invalid payload at {} keyHash={} offset={} partition={} -> routing to {} : {}",
+                record.topic(),
+                com.druzod.fraud.engine.application.engine.LogSafe.shortHash(record.key()),
+                record.offset(), record.partition(),
                 dltTopic, cause.getMessage());
         try {
             var future = kafkaTemplate.send(dltTopic, key, record.value());
