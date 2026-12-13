@@ -76,6 +76,8 @@ test('detection lab: sliders drive the gauge and rule explanations expand', asyn
   await page.locator('#lab-rule-velocity-count .lab-rule-head').click();
   await expect(page.locator('#lab-rule-velocity-count .lab-rule-head')).toContainText('trying again and again');
   await expect(page.locator('#lab-rule-velocity-count .lab-rule-detail')).toContainText('tapped over and over');
+  await expect(page.locator('#lab-rule-velocity-count .lab-rule-detail')).toContainText('Why fraudsters do this');
+  await expect(page.locator('#lab-rule-velocity-count .lab-rule-detail')).toContainText('Common innocent reasons');
 });
 
 test('detection lab: story playthrough ends blocked', async ({ page }) => {
@@ -83,6 +85,18 @@ test('detection lab: story playthrough ends blocked', async ({ page }) => {
   await page.locator('#lab-play').click();
   await expect(page.locator('#lab-decision')).toHaveText('BLOCK', { timeout: 20_000 });
   await expect(page.locator('#lab-story')).toContainText('Blocked');
+});
+
+test('ai view: stage explorer and live config status', async ({ page }) => {
+  await page.goto('/#ai');
+  await expect(page.getByRole('heading', { name: 'AI & ML' })).toBeVisible();
+  await expect(page.locator('#ai-mode-current')).toContainText(/ML (OFF|SHADOW|ACTIVE)/, { timeout: 15_000 });
+  // Stage 4 (ML score) explains SHADOW mode.
+  await page.locator('.ai-stage-btn[data-stage="3"]').click();
+  await expect(page.locator('#ai-stage-detail')).toContainText('SHADOW');
+  await expect(page.locator('#ai-stage-detail')).toContainText('gradient-boosting');
+  // Modes are documented.
+  await expect(page.locator('.ai-modes')).toContainText('ACTIVE');
 });
 
 test('rules panel renders a card per seeded rule with hit rates', async ({ page }) => {

@@ -315,3 +315,49 @@ button:disabled { opacity: .55; cursor: wait; }
 @media (prefers-reduced-motion: reduce) {
   .radar-sweep, .radar-blip, .arc-path { animation: none; }
 }
+
+/* ---------- AI & ML view ---------- */
+.ai-intro { max-width: 78ch; font-size: .95rem; }
+.ai-status {
+  font: 600 .85rem var(--mono); color: var(--amber);
+  border: 1px solid var(--line); border-left: 3px solid var(--amber);
+  background: var(--inset); border-radius: 6px; padding: .6rem .9rem;
+}
+.ai-subhead {
+  margin: 1.6rem 0 .7rem; font-size: .8rem; font-weight: 700;
+  letter-spacing: .16em; text-transform: uppercase; color: var(--muted);
+}
+.ai-stages { display: flex; flex-wrap: wrap; gap: .5rem; }
+.ai-stage-btn {
+  background: var(--panel-2); color: var(--muted); border: 1px solid var(--line);
+  font: 700 .8rem var(--mono); letter-spacing: .04em; padding: .5rem .85rem; border-radius: 999px; cursor: pointer;
+}
+.ai-stage-btn:hover { color: var(--ink); filter: none; }
+.ai-stage-btn.is-active { background: var(--amber); color: var(--amber-ink); border-color: var(--amber); }
+.ai-stage-detail {
+  margin-top: .8rem; border: 1px solid var(--line); border-left: 3px solid var(--amber);
+  background: var(--inset); border-radius: 8px; padding: 1rem 1.1rem;
+}
+.ai-stage-detail h4 { margin: 0 0 .5rem; font-size: 1.05rem; }
+.ai-stage-detail p { margin: .45rem 0; color: var(--muted); font-size: .92rem; max-width: 80ch; }
+.ai-stage-detail ul { margin: .4rem 0; padding-left: 1.2rem; color: var(--muted); font-size: .92rem; }
+.ai-modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: .8rem; }
+@media (max-width: 900px) { .ai-modes { grid-template-columns: 1fr; } }
+.ai-mode-card { border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); padding: .9rem 1rem; }
+.ai-mode-card h4 { margin: 0 0 .4rem; font: 700 1rem var(--mono); letter-spacing: .1em; color: var(--amber); }
+.ai-mode-card p { margin: 0; font-size: .88rem; color: var(--muted); }
+.ai-loop { display: flex; align-items: stretch; gap: .5rem; flex-wrap: wrap; }
+.ai-loop-step {
+  flex: 1 1 160px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--panel-2); padding: .8rem .9rem;
+}
+.ai-loop-step strong { display: block; font-size: .88rem; margin-bottom: .3rem; }
+.ai-loop-step p { margin: 0; font-size: .82rem; color: var(--muted); }
+.ai-loop-arrow { align-self: center; color: var(--amber); font-size: 1.1rem; flex: none; }
+.ai-safeguards { margin: 0; padding-left: 1.2rem; color: var(--muted); font-size: .92rem; display: grid; gap: .45rem; max-width: 85ch; }
+.ai-safeguards strong { color: var(--ink); }
+.ai-copilot { border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); padding: 1rem 1.1rem; max-width: 85ch; }
+.ai-copilot p { margin: .4rem 0; color: var(--muted); font-size: .92rem; }
+.lab-rule-detail .fraud-why { color: var(--ink); }
+.lab-rule-detail .innocent { color: var(--muted); }
+.lab-rule-detail .innocent em { color: var(--amber); font-style: normal; font-weight: 700; }

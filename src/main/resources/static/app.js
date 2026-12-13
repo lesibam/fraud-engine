@@ -482,21 +482,29 @@ async function loadCurrentOutcome() {
 }
 
 /* ---------------- view switching (Dashboard <-> Detection Lab) ---------------- */
+const VIEW_IDS = { dashboard: "dashboard-view", lab: "lab", ai: "ai-view" };
+const NAV_IDS = { dashboard: "nav-dash", lab: "nav-lab", ai: "nav-ai" };
+
 function showView(name) {
-  const lab = name === "lab";
-  $("lab").hidden = !lab;
-  $("dashboard-view").hidden = lab;
-  for (const [id, active] of [["nav-dash", !lab], ["nav-lab", lab]]) {
+  const view = VIEW_IDS[name] ? name : "dashboard";
+  for (const [key, id] of Object.entries(VIEW_IDS)) $(id).hidden = key !== view;
+  for (const [key, id] of Object.entries(NAV_IDS)) {
     const b = $(id);
-    if (b) { b.classList.toggle("is-active", active); b.setAttribute("aria-pressed", String(active)); }
+    if (b) {
+      const active = key === view;
+      b.classList.toggle("is-active", active);
+      b.setAttribute("aria-pressed", String(active));
+    }
   }
-  try { history.replaceState(null, "", lab ? "#lab" : window.location.pathname); } catch { /* file:// etc */ }
+  try { history.replaceState(null, "", view === "dashboard" ? window.location.pathname : "#" + view); } catch { /* file:// etc */ }
+  window.dispatchEvent(new CustomEvent("viewshown", { detail: { view } }));
 }
 
 /* ---------------- init ---------------- */
 $("nav-dash").addEventListener("click", () => showView("dashboard"));
 $("nav-lab").addEventListener("click", () => showView("lab"));
-if (window.location.hash === "#lab") showView("lab");
+$("nav-ai").addEventListener("click", () => showView("ai"));
+if (window.location.hash === "#lab" || window.location.hash === "#ai") showView(window.location.hash.slice(1));
 $("f-externalId").value = newExternalId();
 $("f-occurredAt").value = defaultOccurredAt();
 $("tx-form").addEventListener("submit", submitTransaction);

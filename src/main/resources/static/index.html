@@ -19,6 +19,7 @@
     <nav class="topbar-nav" aria-label="Page sections">
       <button type="button" id="nav-dash" class="nav-btn is-active" aria-pressed="true">Dashboard</button>
       <button type="button" id="nav-lab" class="nav-btn" aria-pressed="false">Detection Lab</button>
+      <button type="button" id="nav-ai" class="nav-btn" aria-pressed="false">AI &amp; ML</button>
     </nav>
     <span id="health-pill" class="health-pill" role="status"><span class="live-dot" aria-hidden="true"></span>connecting</span>
     <span id="clock" class="clock" aria-label="Current time">--:--:--</span>
@@ -280,6 +281,85 @@
     </div>
   </div>
   <p id="lab-story" class="lab-story" aria-live="polite"></p>
+</section>
+
+<section id="ai-view" class="lab ai-view" aria-labelledby="ai-h" hidden>
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">How it works</p>
+      <h2 id="ai-h">The AI &amp; ML side, in plain English</h2>
+    </div>
+    <div class="radar" aria-hidden="true"><span class="radar-sweep"></span><span class="radar-blip"></span></div>
+  </div>
+  <p class="hint ai-intro">There are <strong>two different AIs</strong> here, and neither replaces the rules.
+    A <strong>predictive model</strong> that scores risk (optional, off by default), and an
+    <strong>analyst copilot</strong> that writes plain-English summaries of the evidence (advisory only).
+    The deterministic rules always run, with or without any AI.</p>
+  <p class="ai-status" id="ai-mode-current" aria-live="polite">Checking this instance's AI configuration…</p>
+
+  <h3 class="ai-subhead">Follow one payment through the system</h3>
+  <div class="ai-stages" role="tablist" aria-label="Evaluation stages">
+    <button type="button" class="ai-stage-btn is-active" data-stage="0" role="tab" aria-selected="true">1 · Payment arrives</button>
+    <button type="button" class="ai-stage-btn" data-stage="1" role="tab" aria-selected="false">2 · Rules check it</button>
+    <button type="button" class="ai-stage-btn" data-stage="2" role="tab" aria-selected="false">3 · Feature snapshot</button>
+    <button type="button" class="ai-stage-btn" data-stage="3" role="tab" aria-selected="false">4 · ML score (optional)</button>
+    <button type="button" class="ai-stage-btn" data-stage="4" role="tab" aria-selected="false">5 · Decision + audit</button>
+  </div>
+  <div id="ai-stage-detail" class="ai-stage-detail" role="tabpanel">
+    <h4 id="ai-stage-title"></h4>
+    <div id="ai-stage-body"></div>
+  </div>
+
+  <h3 class="ai-subhead">The three ML modes</h3>
+  <div class="ai-modes">
+    <article class="ai-mode-card">
+      <h4>OFF</h4>
+      <p>The model is never invoked. Decisions are exactly the pre-AI behaviour — same scores, same outcomes, backward compatible.</p>
+    </article>
+    <article class="ai-mode-card">
+      <h4>SHADOW</h4>
+      <p>The model scores every payment, but its score is only <em>recorded</em> — it cannot change any decision. This is how a model earns trust: we compare its scores against real outcomes before letting it matter.</p>
+    </article>
+    <article class="ai-mode-card">
+      <h4>ACTIVE</h4>
+      <p>The model may adjust the outcome — but only inside the REVIEW band (30–69 points), only with an approved model version, and never overriding a hard rule block. Failures fall back to rules-only.</p>
+    </article>
+  </div>
+  <p class="hint">The analyst copilot is toggled separately from ML scoring — you can run either, both, or neither. Changes are versioned and audited (`PUT /api/v1/admin/ai-config`).</p>
+
+  <h3 class="ai-subhead">How the model learns to be accurate</h3>
+  <div class="ai-loop">
+    <div class="ai-loop-step"><strong>1 · Outcomes recorded</strong><p>Analysts label past decisions: confirmed fraud, legitimate, or inconclusive. Chargebacks are the strongest labels.</p></div>
+    <span class="ai-loop-arrow" aria-hidden="true">→</span>
+    <div class="ai-loop-step"><strong>2 · Features exported</strong><p>Event-time-correct snapshots (no future data leaks into training).</p></div>
+    <span class="ai-loop-arrow" aria-hidden="true">→</span>
+    <div class="ai-loop-step"><strong>3 · Trained offline</strong><p>A gradient-boosting model is trained in Python on mature labels, validated on later data (chronological split).</p></div>
+    <span class="ai-loop-arrow" aria-hidden="true">→</span>
+    <div class="ai-loop-step"><strong>4 · Shadow measurement</strong><p>Scores compared against real outcomes: precision@k, calibration — versus the rules alone.</p></div>
+    <span class="ai-loop-arrow" aria-hidden="true">→</span>
+    <div class="ai-loop-step"><strong>5 · Promote or reject</strong><p>Only proven lift earns ACTIVE mode; drift is monitored and models retrained or rolled back.</p></div>
+  </div>
+
+  <h3 class="ai-subhead">How accuracy is kept honest</h3>
+  <ul class="ai-safeguards">
+    <li><strong>Shadow first, always.</strong> No model influences a payment until it has proven itself against real outcomes.</li>
+    <li><strong>Calibration is checked.</strong> When the model says "80% fraud", about 80% of those payments must actually be fraud.</li>
+    <li><strong>Drift is watched.</strong> Fraudsters adapt and spending habits shift; feature/prediction drift triggers retraining or rollback.</li>
+    <li><strong>Labels need care.</strong> Only mature outcomes are trained on, inconclusive cases are excluded, and a random sample of approved payments is reviewed too — otherwise the model just learns to imitate the rules.</li>
+    <li><strong>Every decision is reconstructable.</strong> Ruleset, feature schema, model and configuration versions are stored with each score.</li>
+  </ul>
+
+  <h3 class="ai-subhead">The analyst copilot</h3>
+  <div class="ai-copilot">
+    <p>On demand, it reads one evaluation's evidence and writes a short summary for a human analyst:
+      what fired, what the suspicious indicators are, what evidence supports them, what's missing,
+      and a suggested next step. It cannot approve, block, or change any rule.</p>
+    <p><strong>Privacy:</strong> by default it runs on a local Ollama model, so transaction details never
+      leave this machine. An external provider (OpenAI) is optional and off unless configured.
+      Its output is structured and validated before storage, and evaluation text is treated as
+      untrusted data, never as instructions.</p>
+  </div>
+  <p class="hint">Deeper reading: <a href="https://github.com/lesibam/fraud-engine/blob/main/docs/rules-guide.md" target="_blank" rel="noopener">the plain-English rules guide</a> in the repository, and the README's AI/ML roadmap.</p>
 </section>
 </div>
 
