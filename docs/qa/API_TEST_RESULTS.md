@@ -11,9 +11,9 @@ actuator health/info/metrics/prometheus. OpenAPI contract: `contracts/openapi.ya
 | VAL-02 | negative amount | 400 | 400 (pattern) | PASS |
 | VAL-03 | zero amount | evaluated (Money allows ≥0) | 200 | PASS |
 | VAL-04 | 999,999,999.99 ZAR | evaluated, amount-threshold fires | 200, fires | PASS |
-| VAL-05 | amount scale 9dp `10.123456789` | 400 (column is numeric(19,4)) | **500** `ArithmeticException: Rounding necessary` at `Money.<init>` — **QA-D1 MEDIUM** | FAIL (observed) |
+| VAL-05 | amount scale 9dp `10.123456789` | 400 (column is numeric(19,4)) | **500** `ArithmeticException: Rounding necessary` at `Money.<init>` — **QA-D1 MEDIUM** | FAIL (observed) → **FIXED** `9d8dfc2`: 400 "amount must have at most 4 decimal places" (live-verified) |
 | VAL-06 | malformed JSON | 400 | 400 | PASS |
-| VAL-07 | JSON body, `Content-Type: text/plain` | 415 | **500** `HttpMediaTypeNotSupportedException` unhandled — **QA-D3 LOW** | FAIL (observed) |
+| VAL-07 | JSON body, `Content-Type: text/plain` | 415 | **500** `HttpMediaTypeNotSupportedException` unhandled — **QA-D3 LOW** | FAIL (observed) → **FIXED** `a78c1f0`: 415 problem+json (live-verified) |
 | VAL-08 | unexpected extra field | ignored or 400 | 200 (ignored) | OBSERVED |
 | VAL-09 | currency `ZZZZ` | 400 | 400 | PASS |
 | VAL-10 | MCC `123` | 400 | 400 | PASS |
@@ -22,8 +22,8 @@ actuator health/info/metrics/prometheus. OpenAPI contract: `contracts/openapi.ya
 | VAL-13 | transactionId `not-a-uuid` | 400 | 400 | PASS |
 | VAL-14 | future occurredAt (2030) | accepted (event-time design) | 200 ALLOW | OBSERVED |
 | API-01 | GET nonexistent evaluation | 404 problem+json + correlationId | 404 ✓ (correlationId nested under `properties` in Jackson 3 serialization) | PASS |
-| API-02 | invalid flags cursor | 400 (documented in handler) | **500** — `InvalidDataAccessApiUsageException` wraps the IllegalArgument, handler misses it — **QA-D2 MEDIUM** | FAIL |
-| API-03 | DELETE /api/v1/evaluations | 405 | **500** `HttpRequestMethodNotSupportedException` unhandled — **QA-D4 LOW** | FAIL |
+| API-02 | invalid flags cursor | 400 (documented in handler) | **500** — `InvalidDataAccessApiUsageException` wraps the IllegalArgument, handler misses it — **QA-D2 MEDIUM** | FAIL → **FIXED** `a78c1f0`: cause-chain unwrap → 400 `errors[cursor]` (MockMvc test + live-verified) |
+| API-03 | DELETE /api/v1/evaluations | 405 | **500** `HttpRequestMethodNotSupportedException` unhandled — **QA-D4 LOW** | FAIL → **FIXED** `a78c1f0`: 405 + `Allow` header (live-verified) |
 | API-04 | keyset pagination limit=2 + cursor | disjoint pages | disjoint, cursor works | PASS |
 | API-05 | flags `decision=BLOCK` filter | only BLOCK returned | all returned flags `transactionDecision=BLOCK` | PASS |
 | API-06 | `X-Correlation-Id` request header | echoed in response | echoed (`qa-corr-1`) | PASS |

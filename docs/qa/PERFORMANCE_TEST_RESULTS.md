@@ -15,6 +15,24 @@ Scripts: `tools/performance/evaluations.js`, `flags-read.js`, `lib.js`. Run via 
   row counts; needs query/index tuning (e.g. force customer-leading index path, limit via
   index-ordered scan) and re-baselining before production volumes.
 
+## Remediation (QA-D7, commit `ef33c2f`) — query rewritten, semantics unchanged
+
+Root cause found in `HistoryLoaderImpl`: it fetched the customer's **entire 30-day window**
+(12,499 rows for K6-CUST-1), then truncated to the newest 1,000 in memory; the ASC
+`ORDER BY` forced a sort (306 ms). Fix: new port method `findHistoryBefore` issues
+`… ORDER BY occurred_at DESC LIMIT :maxTransactions` (subject excluded in-query) and
+reverses to ascending in memory — identical results, aligned with
+`idx_transaction_customer_occurred` (the planner picks customer-leading or occurred_at
+index by customer density; no new index needed). Evidence on the dev DB:
+
+- Before: `EXPLAIN ANALYZE … ORDER BY occurred_at ASC` → **306 ms**, 12,499 rows, sort node.
+- After: `… ORDER BY occurred_at DESC LIMIT 1000` → **10.0 ms**, 1,000 rows (rare-customer
+  probe still planner-picks the customer index, 0.08 ms).
+- Live timed evaluations (rebuilt stack): fresh customer warm ~12–36 ms; **K6-CUST-1 warm
+  ~54–68 ms** (pre-fix single-shot was 139 ms; remaining cost is in-memory snapshot/rule
+  work over the newest 1,000 rows, not the DB query). k6 thresholds were calibrated for a
+  smaller dataset; re-baselining against an agreed SLA on production-like data remains open.
+
 ## Earlier today (same dataset family, for trend)
 - `load` 25 VUs: 9,502 req, 73 req/s, 0% errors, p95 760 ms (thresholds crossed)
 - `steady` 10 VUs × 5 min: 11,258 req, 37.5 req/s, 0% errors, avg 241 ms, p95 625 ms
