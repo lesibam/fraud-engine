@@ -17,6 +17,31 @@ public interface TransactionRepositoryPort {
 
     List<Transaction> findForCustomerBetween(CustomerId customerId, Instant fromInclusive, Instant toExclusive);
 
+    /**
+     * QA-D7: newest {@code limit} transactions for a customer with
+     * {@code fromInclusive <= occurredAt <= toInclusive}, excluding {@code excludeId}
+     * (null excludes nothing), returned in <b>ascending</b> chronological order.
+     * Semantics identical to loading the whole window, filtering out the excluded
+     * transaction and any rows after {@code toInclusive}, then keeping the newest
+     * {@code limit} — but implementations should push the DESC+LIMIT into the query
+     * so the {@code (customer_id, occurred_at DESC)} index serves it without
+     * materialising the customer's entire window. A non-positive limit returns empty.
+     * The default implementation (for non-JPA test doubles) emulates this from
+     * {@link #findForCustomerBetween}.
+     */
+    default List<Transaction> findHistoryBefore(CustomerId customerId, Instant fromInclusive,
+                                                Instant toInclusive, TransactionId excludeId, int limit) {
+        if (limit < 1) {
+            return List.of();
+        }
+        var prior = findForCustomerBetween(customerId, fromInclusive, toInclusive.plusMillis(1)).stream()
+                .filter(t -> excludeId == null || !t.id().equals(excludeId))
+                .filter(t -> !t.occurredAt().isAfter(toInclusive))
+                .sorted(java.util.Comparator.comparing(Transaction::occurredAt))
+                .toList();
+        return prior.size() > limit ? prior.subList(prior.size() - limit, prior.size()) : prior;
+    }
+
     /** Replay paging: ids with occurredAt in [from,to], ordered by id ascending, strictly after {@code afterId} (null = from start), capped at {@code limit}. */
     List<TransactionId> findIdsOccurredBetween(Instant from, Instant to, int limit, TransactionId afterId);
 }

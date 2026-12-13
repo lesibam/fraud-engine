@@ -63,6 +63,44 @@ public class TransactionPersistenceAdapter implements TransactionRepositoryPort 
         return repository.findById(id.value()).map(PersistenceMapper::toDomain);
     }
 
+    /**
+     * QA-D7: DESC + LIMIT served by {@code idx_transaction_customer_occurred}
+     * (planner picks that index or the occurred_at index by customer density);
+     * results are reversed in memory to the port's ascending contract. This avoids
+     * fetching/sorting the customer's whole lookback window (measured: 306 ms /
+     * 12,499 rows ASC vs ~10 ms for DESC LIMIT 1000 on the dev dataset).
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public List<Transaction> findHistoryBefore(CustomerId customerId, Instant fromInclusive,
+                                               Instant toInclusive, TransactionId excludeId, int limit) {
+        if (limit < 1) {
+            return List.of();
+        }
+        String jpql = """
+                SELECT t FROM TransactionEntity t
+                WHERE t.customerId = :customerId
+                  AND t.occurredAt >= :fromInclusive
+                  AND t.occurredAt <= :toInclusive
+                """;
+        if (excludeId != null) {
+            jpql += " AND t.id <> :excludeId\n";
+        }
+        jpql += " ORDER BY t.occurredAt DESC";
+        var query = entityManager.createQuery(jpql,
+                        com.druzod.fraud.engine.adapter.out.persistence.entity.TransactionEntity.class)
+                .setParameter("customerId", customerId.value())
+                .setParameter("fromInclusive", fromInclusive)
+                .setParameter("toInclusive", toInclusive)
+                .setMaxResults(limit);
+        if (excludeId != null) {
+            query.setParameter("excludeId", excludeId.value());
+        }
+        var newestFirst = query.getResultList();
+        java.util.Collections.reverse(newestFirst);
+        return newestFirst.stream().map(PersistenceMapper::toDomain).toList();
+    }
+
     @Override
     @Transactional(readOnly = true)
     public List<Transaction> findForCustomerBetween(CustomerId customerId, Instant fromInclusive, Instant toExclusive) {

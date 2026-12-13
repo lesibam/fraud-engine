@@ -34,16 +34,11 @@ public final class HistoryLoaderImpl implements HistoryLoader {
             return SnapshotCustomerHistory.empty(occurredAt, subjectCurrency);
         }
         Instant from = occurredAt.minus(maxLookback);
-        Instant toExclusive = occurredAt.plusMillis(1);
-        var found = transactions.findForCustomerBetween(customerId, from, toExclusive);
-        var prior = found.stream()
-                .filter(t -> !t.id().equals(subjectTransactionId))
-                .filter(t -> !t.occurredAt().isAfter(occurredAt))
-                // Only materialise signals actually requested (union semantics).
-                .toList();
-        if (prior.size() > maxTransactions) {
-            prior = prior.subList(prior.size() - maxTransactions, prior.size());
-        }
+        // QA-D7: push newest-maxTransactions (DESC+LIMIT, index-aligned) into the query
+        // instead of materialising the whole window; semantics unchanged — subject
+        // excluded, nothing after occurredAt, newest kept, ascending order.
+        var prior = transactions.findHistoryBefore(
+                customerId, from, occurredAt, subjectTransactionId, maxTransactions);
         return new SnapshotCustomerHistory(prior, occurredAt, subjectCurrency);
     }
 }
