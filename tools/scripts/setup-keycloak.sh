@@ -29,7 +29,11 @@ echo "[keycloak] admin token acquired"
 
 curl -s -o /dev/null -w "realm:%{http_code}\n" -X POST "$KC/admin/realms" \
   -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' \
-  -d '{"realm":"fraud","enabled":true}' || true
+  -d '{"realm":"fraud","enabled":true,"loginTheme":"fraud"}' || true
+# Idempotent for pre-existing realms: ensure the Kandor theme is applied.
+curl -s -o /dev/null -w "realm-theme:%{http_code}\n" -X PUT "$KC/admin/realms/fraud" \
+  -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' \
+  -d '{"loginTheme":"fraud"}' || true
 
 for S in "fraud:read" "fraud:write" "fraud:admin"; do
   curl -s -o /dev/null -w "scope $S:%{http_code}\n" -X POST "$KC/admin/realms/fraud/client-scopes" \

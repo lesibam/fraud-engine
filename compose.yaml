@@ -179,6 +179,9 @@ services:
     image: quay.io/keycloak/keycloak:26.3
     profiles: ["secure"]
     command: start-dev
+    volumes:
+      - ./keycloak/themes:/opt/keycloak/themes:ro
+      - keycloak_data:/opt/keycloak/data
     mem_limit: 768m
     memswap_limit: 768m
     cpus: "1.0"
@@ -199,3 +202,4 @@ services:
 volumes:
   pgdata:
   ollama_data:
+  keycloak_data:

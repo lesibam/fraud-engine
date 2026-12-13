@@ -120,6 +120,10 @@ mvn spring-boot:run -Dspring-boot.run.profiles=secure
 
 Scopes: `fraud:read`, `fraud:write`, `fraud:admin`. The `local` profile (default) disables auth.
 
+The Keycloak login page itself is themed to match the console (graphite + Rao gold, House of Zod sigil)
+via the custom theme in `keycloak/themes/fraud/`, mounted into the Keycloak container and selected as the
+realm's `loginTheme` by `tools/scripts/setup-keycloak.sh`.
+
 **Enabling auth locally:** provision first (`tools/scripts/setup-keycloak.sh`, optionally with
 `DRU_ZOD_PASSWORD=…` to create the owner account `dru-zod` with all three roles — password via env only,
 never committed), then run the app with the `secure` profile
