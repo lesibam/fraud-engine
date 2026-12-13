@@ -70,11 +70,25 @@ all windows use event time.
 | `blocklist` | — | Blocklisted merchant, country or MCC |
 | `structuring` | recent transactions | Many transactions just under a reporting threshold |
 
+### How detection works, in plain English
+
+Every payment is checked against the rules above. Each rule that spots its pattern
+adds risk points (capped at 100 total) and records exactly what it saw; under 30 points
+the payment is **allowed**, 30–69 goes to **review**, and 70+ is **blocked**. Points are
+not a verdict — most reviews end with the payment going through, and every decision can
+be explained rule-by-rule. New or retuned rules run in **shadow mode** first (they record
+what they *would* have done without affecting payments) until their real-world false-alarm
+rate is acceptable.
+
+The full non-technical walkthrough — what each rule looks for, everyday examples, a worked
+story, and what happens when you're declined — is in
+**[docs/rules-guide.md](docs/rules-guide.md)**.
+
 ## Adding a ninth rule
 
 1. Write a `final class …Rule implements FraudRule` in `domain/rules` (pure, params-only thresholds).
 2. Register it as a bean in `config/RuleEngineConfig`.
-3. Seed a `rule_definition` row (new Flyway V3 or an admin `PUT` after seeding disabled).
+3. Seed a `rule_definition` row (next Flyway migration, or an admin `PUT` after seeding disabled).
 4. Add unit tests (fires / not-fires / boundary / insufficient history).
 5. Ship it in `SHADOW` mode, watch `GET /api/v1/stats/rule-hits`, then flip to `ACTIVE`.
 
