@@ -303,5 +303,32 @@
                 </plugins>
             </build>
         </profile>
+        <!--
+          QA gap G2: OWASP dependency-check CVE scan. Manual-only (see
+          .github/workflows/security-scan.yml): slow and network/NVD-dependent, so it
+          is deliberately NOT part of the default verify/CI path and never fails the
+          build (failBuildOnCVSS=11 > max CVSS 10). Run manually via:
+            ./mvnw -Psecurity-scan org.owasp:dependency-check-maven:check
+          Report: target/dependency-check-report.html
+        -->
+        <profile>
+            <id>security-scan</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.owasp</groupId>
+                        <artifactId>dependency-check-maven</artifactId>
+                        <version>12.1.0</version>
+                        <configuration>
+                            <failBuildOnCVSS>11</failBuildOnCVSS>
+                            <formats>
+                                <format>HTML</format>
+                                <format>XML</format>
+                            </formats>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
     </profiles>
 </project>

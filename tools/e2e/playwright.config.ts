@@ -20,7 +20,11 @@ export default defineConfig({
   workers: 1,
   fullyParallel: false,
   retries: 0,
-  reporter: process.env.CI ? 'github' : 'list',
+  // G8: HTML report (playwright-report/, gitignored; open manually via `npm run show-report`)
+  // alongside the console reporter — open:'never' keeps `npm test` non-interactive.
+  reporter: process.env.CI
+    ? [['github'], ['html', { open: 'never' }]]
+    : [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL,
     trace: 'retain-on-failure', // traces only on failure (keeps CI artefacts small)
