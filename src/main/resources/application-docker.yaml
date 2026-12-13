@@ -1,0 +1,16 @@
+spring:
+  config:
+    activate:
+      on-profile: docker
+  datasource:
+    url: jdbc:postgresql://postgres:5432/fraud
+  kafka:
+    bootstrap-servers: kafka:19094
+    consumer:
+      properties:
+        # Select the INTERNAL advertised listener (kafka:19094) for metadata routing —
+        # the PLAINTEXT listener advertises localhost:19092, unreachable from containers.
+        listener.name: INTERNAL
+    producer:
+      properties:
+        listener.name: INTERNAL

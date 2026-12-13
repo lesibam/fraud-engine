@@ -16,6 +16,19 @@ mvn spring-boot:run -Dspring-boot.run.profiles=local
 curl localhost:11080/actuator/health  # {"status":"UP",...}
 ```
 
+**Fully containerised alternative** — the Compose `app` service builds the layered
+image from `./Dockerfile` and runs everything in Docker (the `docker` Spring profile
+points the app at the internal Postgres/Kafka listener; Ollama's analyst endpoint uses
+`http://ollama:11434` container-to-container):
+
+```bash
+docker compose up -d --build --wait   # infra + app, UI on http://localhost:11080
+docker compose --profile ai up -d ollama ollama-init   # optional local LLM
+```
+
+Don't run both the host jar and the container app at once (both want 11080); the
+run-e2e script detects and reuses whichever instance is already healthy.
+
 Open `http://localhost:11080/` for the operator UI (live flags, rule toggles, test a transaction).
 All host ports default into the 10000–19999 range (app 11080, Postgres 15432, Kafka 19092,
 Kafka UI 10089, Keycloak 18180). Remap Postgres with e.g. `POSTGRES_PORT=15433 docker compose up -d --wait`

@@ -99,6 +99,40 @@ services:
     ports:
       - "127.0.0.1:10089:8080"
 
+  # The fraud engine itself, containerised (layered image from ./Dockerfile).
+  # Uses the `docker` Spring profile: internal service DNS + Kafka INTERNAL listener.
+  # NOTE: if you also run the jar on the host (run-e2e.sh), stop one of them — both
+  # want port 11080 (the script detects and reuses a healthy instance either way).
+  app:
+    build: .
+    image: fraud-engine:dev
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: local,docker
+      DB_PASSWORD: ${DB_PASSWORD:-fraud}
+      DB_URL: jdbc:postgresql://postgres:5432/fraud
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19094
+      # Container-to-container: internal Ollama port via service DNS (only when the
+      # ai profile is running; analyst calls fail-open/503 otherwise).
+      OLLAMA_BASE_URL: http://ollama:11434
+      AI_BASE_URL: http://ollama:11434
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75.0"
+    ports:
+      - "127.0.0.1:11080:11080"
+    mem_limit: 768m
+    memswap_limit: 768m
+    cpus: "2.0"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/11080; printf \"GET /actuator/health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3; grep -q UP <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
   # Local LLM for the Spring AI analyst assistant (Stage 6). Host port 11435 maps to
   # Ollama's container port 11434 — 11435 avoids clashing with a default Ollama install
   # on the host. Loopback-only bind. Start with: docker compose --profile ai up -d ollama
