@@ -1,0 +1,211 @@
+openapi: 3.1.0
+info:
+  title: Fraud Engine API
+  version: 1.0.0
+  description: |
+    Production contract for the fraud rule engine REST API (RFC 9457 problem+json errors).
+    Additive changes only within v1; breaking changes ship as /api/v2 with >= 2 minor
+    releases of overlap. Every response carries X-Correlation-Id echoing the request's
+    correlation id (send one to join bank-side logs to engine logs).
+    See docs/INTEGRATION_GUIDE.md for onboarding.
+servers:
+  - url: https://{host}/api/v1
+    variables:
+      host: { default: fraud-engine.bank.internal }
+security:
+  - OAuth2: [fraud:read]
+paths:
+  /:
+    get:
+      summary: Service catalogue document (name, version, contract + operational links)
+      operationId: serviceInfo
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ServiceInfo' } } } } }
+  /evaluations:
+    post:
+      summary: Evaluate a transaction synchronously (idempotent on transactionId/externalId)
+      operationId: evaluateTransaction
+      security: [{ OAuth2: [fraud:write] }]
+      parameters: [{ $ref: '#/components/parameters/CorrelationId' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/TransactionRequest' } } }
+      responses:
+        '200': { description: Evaluation (decision ALLOW/REVIEW/BLOCK with per-rule evidence), content: { application/json: { schema: { $ref: '#/components/schemas/EvaluationResponse' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+  /evaluations/{transactionId}:
+    get:
+      summary: Latest evaluation for a transaction
+      operationId: getEvaluation
+      parameters: [{ $ref: '#/components/parameters/CorrelationId' }, { name: transactionId, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/EvaluationResponse' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+  /flags:
+    get:
+      summary: Search flags (keyset-paginated; cursor is opaque — do not construct)
+      operationId: searchFlags
+      parameters:
+        - { $ref: '#/components/parameters/CorrelationId' }
+        - { name: decision, in: query, schema: { type: string, enum: [ALLOW, REVIEW, BLOCK] } }
+        - { name: customerId, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses: { '200': { description: Page of flags with nextCursor } }
+  /flags/{flagId}:
+    get:
+      summary: One flag with evidence
+      operationId: getFlag
+      parameters: [{ $ref: '#/components/parameters/CorrelationId' }, { name: flagId, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: OK }, '404': { $ref: '#/components/responses/Problem' } }
+  /customers/{customerId}/risk-summary:
+    get:
+      summary: Aggregated risk over a window for one customer
+      operationId: customerRiskSummary
+      parameters: [{ $ref: '#/components/parameters/CorrelationId' }, { name: customerId, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: OK } }
+  /rules:
+    get:
+      summary: Rule definitions + hit stats
+      operationId: listRules
+      parameters: [{ $ref: '#/components/parameters/CorrelationId' }]
+      responses: { '200': { description: OK } }
+  /rules/{ruleId}:
+    put:
+      summary: Enable/disable, set SHADOW/ACTIVE mode and parameters (no redeploy; audited)
+      operationId: updateRule
+      security: [{ OAuth2: [fraud:admin] }]
+      parameters: [{ $ref: '#/components/parameters/CorrelationId' }, { name: ruleId, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
+      responses: { '200': { description: Updated rule }, '404': { $ref: '#/components/responses/Problem' } }
+  /replay:
+    post:
+      summary: Re-evaluate a historical window (dryRun supported)
+      operationId: replay
+      security: [{ OAuth2: [fraud:admin] }]
+      parameters: [{ $ref: '#/components/parameters/CorrelationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
+      responses: { '200': { description: Replay result } }
+  /stats/rule-hits:
+    get:
+      summary: Fire rates per rule
+      operationId: ruleHits
+      parameters: [{ $ref: '#/components/parameters/CorrelationId' }]
+      responses: { '200': { description: OK } }
+  /fraud/evaluations/{evaluationId}/outcome:
+    post:
+      summary: Record a ground-truth outcome (append-only; feeds ML labels)
+      operationId: recordOutcome
+      security: [{ OAuth2: [fraud:write] }]
+      parameters: [{ $ref: '#/components/parameters/CorrelationId' }, { name: evaluationId, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
+      responses: { '200': { description: Recorded } }
+    get:
+      summary: Latest outcome for an evaluation
+      operationId: getOutcome
+      parameters: [{ $ref: '#/components/parameters/CorrelationId' }, { name: evaluationId, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: OK }, '404': { $ref: '#/components/responses/Problem' } }
+  /fraud/rules/performance:
+    get:
+      summary: Per-rule precision/recall from recorded outcomes
+      operationId: rulePerformance
+      parameters: [{ $ref: '#/components/parameters/CorrelationId' }]
+      responses: { '200': { description: OK } }
+  /fraud/ml/feature-export:
+    get:
+      summary: Versioned fraud-features-v1 export for offline training
+      operationId: featureExport
+      parameters: [{ $ref: '#/components/parameters/CorrelationId' }]
+      responses: { '200': { description: OK } }
+  /admin/ai-config:
+    get:
+      summary: Current AI/ML runtime configuration (versioned)
+      operationId: getAiConfig
+      security: [{ OAuth2: [fraud:admin] }]
+      parameters: [{ $ref: '#/components/parameters/CorrelationId' }]
+      responses: { '200': { description: OK } }
+    put:
+      summary: Update AI/ML runtime configuration (atomic, audited, rollback = PUT previous)
+      operationId: updateAiConfig
+      security: [{ OAuth2: [fraud:admin] }]
+      parameters: [{ $ref: '#/components/parameters/CorrelationId' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
+      responses: { '200': { description: OK } }
+components:
+  securitySchemes:
+    OAuth2:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: https://keycloak.bank.internal/realms/fraud/protocol/openid-connect/token
+          scopes:
+            fraud:read: Read evaluations, flags, rules and metrics
+            fraud:write: Submit evaluations and record outcomes
+            fraud:admin: Rule/AI-config administration and replay
+        authorizationCode:
+          authorizationUrl: https://keycloak.bank.internal/realms/fraud/protocol/openid-connect/auth
+          tokenUrl: https://keycloak.bank.internal/realms/fraud/protocol/openid-connect/token
+          scopes:
+            fraud:read: Read
+            fraud:write: Write
+            fraud:admin: Administer
+  parameters:
+    CorrelationId:
+      name: X-Correlation-Id
+      in: header
+      required: false
+      description: Caller correlation id; echoed in response header, logs and problem+json. Generated when absent.
+      schema: { type: string, maxLength: 128 }
+  responses:
+    Problem:
+      description: RFC 9457 problem (type/title/status/detail + correlationId extension)
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            properties:
+              type: { type: string }
+              title: { type: string }
+              status: { type: integer }
+              detail: { type: string }
+              correlationId: { type: string, format: uuid }
+  schemas:
+    ServiceInfo:
+      type: object
+      properties:
+        service: { type: string, example: fraud-engine }
+        version: { type: string }
+        apiVersion: { type: string, example: v1 }
+        contracts: { type: object }
+        operational: { type: object }
+        topics: { type: object }
+    TransactionRequest:
+      type: object
+      required: [externalId, customerId, amount, currency, merchantId, merchantCategoryCode, country, channel, category, occurredAt]
+      properties:
+        transactionId: { type: string, format: uuid }
+        externalId: { type: string, maxLength: 128 }
+        customerId: { type: string, maxLength: 64 }
+        amount: { type: string, pattern: '^\\d+(\\.\\d+)?$', description: Decimal string — never a JSON number }
+        currency: { type: string, pattern: '^[A-Za-z]{3}$' }
+        merchantId: { type: string, maxLength: 64 }
+        merchantCategoryCode: { type: string, pattern: '^\\d{4}$' }
+        country: { type: string, pattern: '^[A-Za-z]{2}$' }
+        channel: { type: string, enum: [CARD_PRESENT, CARD_NOT_PRESENT] }
+        deviceId: { type: string }
+        category: { type: string }
+        occurredAt: { type: string, format: date-time, description: Event time (UTC) }
+    EvaluationResponse:
+      type: object
+      properties:
+        transactionId: { type: string, format: uuid }
+        evaluationId: { type: string, format: uuid }
+        decision: { type: string, enum: [ALLOW, REVIEW, BLOCK] }
+        totalScore: { type: integer, minimum: 0, maximum: 100 }
+        rulesetVersion: { type: string }
+        evaluatedAt: { type: string, format: date-time }
+        status: { type: string, enum: [EVALUATED, ALREADY_PROCESSED] }
+        flags: { type: array, items: { type: object } }
+        ruleErrors: { type: array, items: { type: object } }

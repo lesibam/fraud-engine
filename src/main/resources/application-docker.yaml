@@ -2,6 +2,17 @@ spring:
   config:
     activate:
       on-profile: docker
+logging:
+  # Rolling JSON file on the shared app_logs volume (observability profile tails it
+  # into Loki); console JSON also remains for `docker logs`.
+  file:
+    name: ${LOG_FILE:/app/logs/fraud-engine.json.log}
+management:
+  endpoint:
+    health:
+      # Container-internal endpoint (scraped by Prometheus on the compose network):
+      # expose contributor detail so /outbox etc. resolve in the demo stack.
+      show-details: always
   datasource:
     url: jdbc:postgresql://postgres:5432/fraud
   kafka:

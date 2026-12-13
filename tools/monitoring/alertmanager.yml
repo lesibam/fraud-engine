@@ -1,0 +1,33 @@
+# Alertmanager example config — replace receivers with bank routing
+# (PagerDuty / ServiceNow / email). Severities come from rule labels (critical/warning/info).
+global:
+  resolve_timeout: 5m
+  # Placeholder — set to the bank SMTP relay in production (required to parse email receivers).
+  smtp_smarthost: "smtp.bank.example:587"
+  smtp_from: "fraud-alerts@bank.example"
+
+route:
+  receiver: default-email
+  group_by: ["alertname", "severity"]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - match:
+        severity: critical
+      receiver: critical-pager
+      repeat_interval: 30m
+    - match:
+        severity: warning
+      receiver: default-email
+
+receivers:
+  - name: default-email
+    email_configs:
+      - to: fraud-ops@bank.example
+        send_resolved: true
+  - name: critical-pager
+    # Example webhook receiver (PagerDuty Events API v2 integration point in prod).
+    webhook_configs:
+      - url: http://alertmanager-webhook.invalid:8080/fraud-engine
+        send_resolved: true

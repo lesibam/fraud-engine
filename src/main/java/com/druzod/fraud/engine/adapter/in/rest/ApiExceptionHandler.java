@@ -36,7 +36,10 @@ public class ApiExceptionHandler {
 
     private static ProblemDetail problem(HttpStatus status, String detail) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
-        problem.setProperty("correlationId", UUID.randomUUID().toString());
+        // Same correlationId as the MDC/log lines for this request (CorrelationFilter);
+        // falls back to a fresh id outside a filtered request.
+        problem.setProperty("correlationId",
+                com.druzod.fraud.engine.application.engine.CorrelationContext.correlationId());
         return problem;
     }
 
@@ -144,7 +147,7 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ProblemDetail handleUnexpected(Exception ex) {
-        String correlationId = UUID.randomUUID().toString();
+        String correlationId = com.druzod.fraud.engine.application.engine.CorrelationContext.correlationId();
         log.error("Unhandled REST exception correlationId={}", correlationId, ex);
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR,
                 "An unexpected error occurred");

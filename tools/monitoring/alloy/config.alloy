@@ -1,0 +1,45 @@
+// Alloy: tail the app's JSON log file (shared app_logs volume) and ship to Loki.
+// Log lines are Logstash JSON (Boot structured logging) with MDC correlationId/traceId.
+local.file_match "fraud_engine" {
+  path_targets = [{ __path__ = "/var/log/fraud-engine/*.log" }]
+  sync_period  = "5s"
+}
+
+loki.source.file "fraud_engine" {
+  targets    = local.file_match.fraud_engine.targets
+  forward_to = [loki.process.fraud_engine.receiver]
+  tail_from_end = true
+}
+
+loki.process "fraud_engine" {
+  stage.json {
+    expressions = {
+      level         = "level",
+      logger        = "logger_name",
+      correlationId = "correlationId",
+      traceId       = "traceId",
+    }
+  }
+  stage.labels {
+    values = {
+      level = "",
+      logger = "",
+    }
+  }
+  stage.static_labels {
+    values = { service = "fraud-engine" }
+  }
+  stage.structured_metadata {
+    values = {
+      correlationId = "",
+      traceId = "",
+    }
+  }
+  forward_to = [loki.write.default.receiver]
+}
+
+loki.write "default" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

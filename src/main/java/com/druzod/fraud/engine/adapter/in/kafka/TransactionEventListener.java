@@ -1,6 +1,9 @@
 package com.druzod.fraud.engine.adapter.in.kafka;
 
+import com.druzod.fraud.engine.application.engine.EvaluationMetricsPort;
 import com.druzod.fraud.engine.application.usecase.EvaluateTransactionUseCase;
+import com.druzod.fraud.engine.application.engine.CorrelationContext;
+import org.slf4j.MDC;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -57,6 +60,7 @@ public class TransactionEventListener {
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final PayloadMapper payloadMapper;
     private final String dltTopic;
+    private final EvaluationMetricsPort metrics;
 
     public TransactionEventListener(EvaluateTransactionUseCase useCase,
                                     ObjectMapper objectMapper,
@@ -64,11 +68,23 @@ public class TransactionEventListener {
                                     @Value("${fraud.kafka.inbound-topic:fraud.transactions.categorized.v1}")
                                     String inboundTopic,
                                     @Value("${fraud.kafka.dlt-suffix:.dlt}") String dltSuffix) {
+        this(useCase, objectMapper, kafkaTemplate, inboundTopic, dltSuffix, EvaluationMetricsPort.noop());
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public TransactionEventListener(EvaluateTransactionUseCase useCase,
+                                    ObjectMapper objectMapper,
+                                    KafkaTemplate<String, String> kafkaTemplate,
+                                    @Value("${fraud.kafka.inbound-topic:fraud.transactions.categorized.v1}")
+                                    String inboundTopic,
+                                    @Value("${fraud.kafka.dlt-suffix:.dlt}") String dltSuffix,
+                                    EvaluationMetricsPort metrics) {
         this.useCase = Objects.requireNonNull(useCase, "useCase");
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper");
         this.kafkaTemplate = Objects.requireNonNull(kafkaTemplate, "kafkaTemplate");
         this.payloadMapper = new PayloadMapper();
         this.dltTopic = inboundTopic + dltSuffix;
+        this.metrics = metrics == null ? EvaluationMetricsPort.noop() : metrics;
     }
 
     /** Visible for tests / Phase-3 wiring diagnostics. */
@@ -81,23 +97,44 @@ public class TransactionEventListener {
             groupId = "${spring.kafka.consumer.group-id:fraud-engine}")
     public void onMessage(ConsumerRecord<String, String> record, Acknowledgment ack) {
         Objects.requireNonNull(record, "record");
+        var previousMdc = MDC.getCopyOfContextMap();
+        var previous = CorrelationContext.install(header(record, "correlationId"),
+                header(record, "traceparent"));
+        MDC.put(CorrelationContext.CORRELATION_ID, CorrelationContext.correlationId());
+        CorrelationContext.traceId().ifPresent(id -> MDC.put(CorrelationContext.TRACE_ID, id));
         try {
             var payload = parse(record);
             var command = payloadMapper.toCommand(
                     payload, record.topic(), record.partition(), record.offset());
             var result = useCase.handle(command);
             if (result.isAlreadyProcessed()) {
+                metrics.kafkaEvent("duplicate");
                 log.debug("duplicate event {} at {}-{}-{} already processed, acknowledging",
                         command.eventId().map(e -> e.value().toString()).orElse("?"),
                         record.topic(), record.partition(), record.offset());
+            } else {
+                metrics.kafkaEvent("processed");
             }
             acknowledge(ack);
         } catch (InvalidPayloadException e) {
+            metrics.kafkaEvent("invalid");
+            metrics.kafkaDltRouted("invalid-payload");
             routeToDlt(record, e);
             acknowledge(ack);
+        } finally {
+            CorrelationContext.restore(previous);
+            if (previousMdc == null) MDC.clear(); else MDC.setContextMap(previousMdc);
         }
         // Infrastructure exceptions from useCase.handle propagate here unacknowledged,
         // for container retry/seek (see class Javadoc).
+    }
+
+    private static String header(ConsumerRecord<String, String> record, String name) {
+        var found = record.headers().lastHeader(name);
+        if (found == null && "correlationId".equals(name)) {
+            found = record.headers().lastHeader("ce-id");
+        }
+        return found == null ? null : new String(found.value(), java.nio.charset.StandardCharsets.UTF_8);
     }
 
     private TransactionEventPayload parse(ConsumerRecord<String, String> record) {

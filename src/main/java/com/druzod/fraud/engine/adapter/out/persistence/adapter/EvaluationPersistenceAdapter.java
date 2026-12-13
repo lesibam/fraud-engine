@@ -129,12 +129,16 @@ public class EvaluationPersistenceAdapter implements EvaluationRepositoryPort {
         }
         if (evaluation.isFlagged()) {
             // Transactional outbox (ADR 0004 amended): same-tx row relayed to Kafka by OutboxRelay.
+            // Correlation captured here (ingress thread) so the async relay can propagate it.
             entityManager.createNativeQuery("""
-                            INSERT INTO flag_outbox (evaluation_id, created_at) VALUES (?, ?)
+                            INSERT INTO flag_outbox (evaluation_id, created_at, correlation_id, traceparent)
+                            VALUES (?, ?, ?, ?)
                             ON CONFLICT (evaluation_id) DO NOTHING
                             """)
                     .setParameter(1, evaluation.id().value())
                     .setParameter(2, Timestamp.from(now))
+                    .setParameter(3, com.druzod.fraud.engine.application.engine.CorrelationContext.correlationId())
+                    .setParameter(4, com.druzod.fraud.engine.application.engine.CorrelationContext.traceparent().orElse(null))
                     .executeUpdate();
         }
     }

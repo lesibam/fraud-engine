@@ -322,6 +322,19 @@ curl -X PUT localhost:11080/api/v1/admin/ai-config \
 curl -X POST localhost:11080/api/v1/fraud/evaluations/<evaluationId>/analyst-summary
 ```
 
+## Observability & bank-wide integration
+
+```bash
+docker compose --profile observability up -d --wait prometheus grafana loki alloy alertmanager app
+# Prometheus :19090 (targets UP) · Grafana :13000 (Fraud dashboard) · Loki :13100 · Alertmanager :19093
+```
+
+Every REST call / Kafka record carries `X-Correlation-Id` (+ W3C `traceparent`), echoed in
+logs, `problem+json`, and outbound flag headers (CloudEvents `ce-*`) — one id joins bank
+logs to engine logs. Contracts for other bank systems live in `contracts/` (OpenAPI +
+AsyncAPI); onboarding rules in `docs/INTEGRATION_GUIDE.md`; SLOs and the implementation plan in
+`docs/OBSERVABILITY_AND_INTEGRATION_PLAN.md`; alert→action steps in `docs/RUNBOOK.md`.
+
 ## Design records
 
 [0001](docs/adr/0001-rule-engine-design.md) · [0002](docs/adr/0002-single-module.md) ·
@@ -343,7 +356,7 @@ production-ready for internet-facing, decision-authoritative use.**
 - [x] **TLS mechanism** — optional app-level TLS (`SSL_ENABLED=true` + PKCS12 keystore env) verified with a self-signed cert; production still needs real certs, ideally terminated at a reverse proxy/ingress
 - [x] **Live Keycloak validation** — real realm/client/users provisioned by `tools/scripts/setup-keycloak.sh`; verified live: anonymous 401 (incl. Prometheus), reader 403 on writes, writer 200 on outcome/evaluations, admin 200 on AI-config. Note: scopes must be **optional** client scopes (default scopes grant everything to everyone)
 - [x] **Backup/restore scripts** — `tools/scripts/backup.sh` + `restore.sh` verified by round-trip into a scratch DB (84k evaluations). Still needed for production: managed PITR/WAL archiving + off-site copies and scheduled drills; Postgres remains a single primary (use managed HA), Kafka RF=1 single broker (use 3-broker RF≥3 or managed)
-- [ ] **Alerting/dashboards/runbooks** — `fraud.*` metrics exist; wire alerts (rule error rates, model failures, DLT growth, outbox backlog) and log shipping
+- [x] **Alerting/dashboards/runbooks + remote logging** — Compose `observability` profile (Prometheus/Grafana/Loki/Alloy/Alertmanager): `fraud.*` metrics incl. outbox backlog/age, Kafka ingest & DLT counters; JSON logs ship file→Loki with `correlationId`/`traceparent` propagated REST↔Kafka; SLOs + runbook in `docs/OBSERVABILITY_AND_INTEGRATION_PLAN.md` / `docs/RUNBOOK.md`. Bank side still supplies: central Prometheus/Grafana/Loki endpoints, Alertmanager receivers, OTLP collector (env switches documented in the plan). Bank-wide contracts: `contracts/openapi.yaml` + `contracts/asyncapi.yaml` + `docs/INTEGRATION_GUIDE.md`
 - [ ] **Load validation at production scale** — numbers in `tools/performance` are dev-VM baselines; re-run k6 + Kafka drain tests on target-sized infra, multi-instance included
 - [ ] **First real ML model** — accumulate mature labels, train via `tools/ml`, shadow-measure a full maturity window before any ACTIVE use
 - [ ] **Restore + rollback drills** — rehearse jar/image rollback and DB restore; retention period (default 365d) needs legal/compliance sign-off

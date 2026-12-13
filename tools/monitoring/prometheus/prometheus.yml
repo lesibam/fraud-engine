@@ -1,0 +1,25 @@
+# Prometheus config for the Compose observability profile.
+# Production: run one central Prometheus per bank standard and point `fraud-engine` job
+# at the app instances (service discovery instead of static app:11080). Under the
+# `secure` profile /actuator/metrics requires a fraud:read bearer token — attach it
+# via file_sd/credentials file here in a real deployment.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/rules.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  - job_name: fraud-engine
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["app:11080"]
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

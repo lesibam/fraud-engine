@@ -4,3 +4,9 @@ spring:
   config:
     activate:
       on-profile: local
+management:
+  endpoint:
+    health:
+      # Local/demo only (auth disabled): expose contributor detail incl. /outbox.
+      # The base config keeps when-authorized, so secure deployments stay locked down.
+      show-details: always

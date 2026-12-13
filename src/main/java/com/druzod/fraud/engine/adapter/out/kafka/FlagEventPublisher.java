@@ -63,14 +63,26 @@ public class FlagEventPublisher implements FlagPublisherPort {
         try {
             // At-least-once outbox delivery: consumers dedupe on the evaluationId —
             // present both as the payload field and as the `idempotency-key` header.
-            var message = org.springframework.messaging.support.MessageBuilder
+            var builder = org.springframework.messaging.support.MessageBuilder
                     .withPayload(json)
                     .setHeader(org.springframework.kafka.support.KafkaHeaders.TOPIC, topic)
                     .setHeader(org.springframework.kafka.support.KafkaHeaders.KEY, key)
                     .setHeader("idempotency-key",
                             evaluation.id().value().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8))
                     .setHeader("event-type", "fraud.flag.raised.v1")
-                    .build();
+                    // CloudEvents (structured header mapping) + correlation propagation —
+                    // additive headers only; consumers dedupe on ce-id == evaluationId.
+                    .setHeader("ce-specversion", "1.0")
+                    .setHeader("ce-type", "fraud.flag.raised.v1")
+                    .setHeader("ce-source", "/fraud-engine")
+                    .setHeader("ce-id", evaluation.id().value().toString())
+                    .setHeader("ce-time", evaluation.evaluatedAt().toString())
+                    .setHeader("correlationId", com.druzod.fraud.engine.application.engine.CorrelationContext
+                            .correlationId().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            com.druzod.fraud.engine.application.engine.CorrelationContext.traceparent()
+                    .ifPresent(tp -> builder.setHeader("traceparent",
+                            tp.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            var message = builder.build();
             var future = kafkaTemplate.send(message);
             if (future != null) {
                 future.get(10, TimeUnit.SECONDS);

@@ -13,7 +13,8 @@ RUN --mount=type=cache,target=/root/.m2 \
 
 FROM eclipse-temurin:25-jre
 WORKDIR /app
-RUN useradd -r -u 1001 fraud || true
+RUN useradd -r -u 1001 fraud || true; \
+    mkdir -p /app/logs && chown fraud:fraud /app/logs
 COPY --from=build /layers/dependencies/ ./
 COPY --from=build /layers/spring-boot-loader/ ./
 COPY --from=build /layers/snapshot-dependencies/ ./

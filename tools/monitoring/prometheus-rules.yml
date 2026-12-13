@@ -51,3 +51,67 @@ groups:
           severity: info
         annotations:
           summary: "Elevated duplicate Kafka deliveries being deduped (consumer group churn?)"
+
+      # --- Added by the observability plan (outbox / DLT / ingest / burns) ---
+      - alert: OutboxBacklogHigh
+        expr: fraud_outbox_pending > 100
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Outbox backlog >100 unpublished flags (check Kafka + relay logs)"
+          runbook: "docs/RUNBOOK.md#alert-outboxbackloghigh"
+
+      - alert: OutboxOldestAgeHigh
+        expr: fraud_outbox_oldest_age > 60
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Oldest unpublished flag is >60s old (SLO: <60s)"
+          runbook: "docs/RUNBOOK.md#alert-outboxoldestagehigh"
+
+      - alert: DltArrivals
+        expr: sum(rate(fraud_kafka_dlt_total[15m])) > 0
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "Records are being routed to the DLT (producer contract breach?)"
+          runbook: "docs/RUNBOOK.md#alert-dltarrivals"
+
+      - alert: KafkaIngestFailureRatioHigh
+        expr: |
+          sum(rate(fraud_kafka_events_total{outcome="invalid"}[10m]))
+          / clamp_min(sum(rate(fraud_kafka_events_total[10m])), 1e-9) > 0.01
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: ">1% of inbound Kafka records invalid over 10m"
+          runbook: "docs/RUNBOOK.md#alert-kafkaingestfailureratiohigh"
+
+      - alert: Http5xxRatioHigh
+        expr: |
+          sum(rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
+          / clamp_min(sum(rate(http_server_requests_seconds_count[5m])), 1e-9) > 0.02
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: ">2% of HTTP requests returning 5xx"
+          runbook: "docs/RUNBOOK.md#alert-http5xxratiohigh"
+
+      - alert: EvaluationLatencyBurnFast
+        expr: |
+          histogram_quantile(0.99, sum(rate(fraud_evaluation_duration_seconds_bucket[5m])) by (le)) > 0.05
+          and sum(rate(fraud_evaluation_duration_seconds_count[5m])) > 0
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "p99 evaluation latency breaching 50ms SLO (fast burn)"
+          runbook: "docs/RUNBOOK.md#alert-evaluationlatencyburnfast"
+
+      - alert: DbPoolSaturationHigh
+        expr: |
+          hikaricp_connections_active / clamp_min(hikaricp_connections_max, 1) > 0.9
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Hikari pool >90% active (consider DB_POOL_MAX / slow queries)"
+          runbook: "docs/RUNBOOK.md#alert-dbpoolsaturationhigh"

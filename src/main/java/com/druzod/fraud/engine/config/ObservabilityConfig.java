@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -30,9 +31,14 @@ public class ObservabilityConfig {
     static final class MicrometerEvaluationMetrics implements EvaluationMetricsPort {
         private final MeterRegistry registry;
         private final AtomicReference<String> currentVersion = new AtomicReference<>("");
+        private final AtomicLong outboxPending = new AtomicLong(0);
+        private final AtomicLong outboxOldestAgeSeconds = new AtomicLong(0);
 
         MicrometerEvaluationMetrics(MeterRegistry registry) {
             this.registry = registry;
+            // Register backlog gauges once; outboxBacklog() only updates the holders.
+            Gauge.builder("fraud.outbox.pending", outboxPending, v -> v.doubleValue()).register(registry);
+            Gauge.builder("fraud.outbox.oldest.age", outboxOldestAgeSeconds, v -> v.doubleValue()).register(registry);
         }
 
         @Override
@@ -73,6 +79,32 @@ public class ObservabilityConfig {
         @Override
         public void analystSummaryGenerated(String provider) {
             registry.counter("fraud.ai.analyst.summaries", "provider", provider).increment();
+        }
+
+        @Override
+        public void kafkaEvent(String outcome) {
+            registry.counter("fraud.kafka.events", "outcome", outcome).increment();
+        }
+
+        @Override
+        public void kafkaDltRouted(String reason) {
+            registry.counter("fraud.kafka.dlt", "reason", reason).increment();
+        }
+
+        @Override
+        public void outboxPublished() {
+            registry.counter("fraud.outbox.published").increment();
+        }
+
+        @Override
+        public void outboxPublishFailure() {
+            registry.counter("fraud.outbox.publish.failures").increment();
+        }
+
+        @Override
+        public void outboxBacklog(long pending, long oldestAgeSeconds) {
+            outboxPending.set(pending);
+            outboxOldestAgeSeconds.set(oldestAgeSeconds);
         }
 
         @Override

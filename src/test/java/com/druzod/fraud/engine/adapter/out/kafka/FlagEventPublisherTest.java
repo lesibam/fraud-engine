@@ -75,6 +75,13 @@ class FlagEventPublisherTest {
         var idem = (byte[]) message.getValue().getHeaders().get("idempotency-key");
         assertEquals("0193f2a1-7c4e-7a3b-9f21-1d4c8e6b2a92", new String(idem, java.nio.charset.StandardCharsets.UTF_8));
         assertEquals("fraud.flag.raised.v1", message.getValue().getHeaders().get("event-type"));
+        // CloudEvents + correlation propagation (observability plan §4A/§4D)
+        assertEquals("1.0", message.getValue().getHeaders().get("ce-specversion"));
+        assertEquals("fraud.flag.raised.v1", message.getValue().getHeaders().get("ce-type"));
+        assertEquals("/fraud-engine", message.getValue().getHeaders().get("ce-source"));
+        assertEquals("0193f2a1-7c4e-7a3b-9f21-1d4c8e6b2a92", message.getValue().getHeaders().get("ce-id"));
+        var corr = (byte[]) message.getValue().getHeaders().get("correlationId");
+        assertTrue(corr != null && corr.length > 0);
 
         var node = mapper.readTree((String) message.getValue().getPayload());
         assertEquals("0193f2a1-7c4e-7a3b-9f21-1d4c8e6b2a92", node.get("evaluationId").stringValue());
