@@ -29,6 +29,7 @@
     <span class="kpi-value" id="kpi-flags">–</span>
     <span class="kpi-label">Flags in window</span>
     <span class="kpi-sub">latest 100, incl. shadow</span>
+    <canvas id="kpi-spark" class="kpi-spark" aria-hidden="true"></canvas>
   </div>
   <div class="kpi kpi-critical">
     <span class="kpi-value" id="kpi-critical">–</span>
@@ -210,7 +211,10 @@
       <p class="eyebrow">Interactive explainer</p>
       <h2 id="lab-h">Detection Lab</h2>
     </div>
-    <button type="button" id="lab-play">▶ Play Mrs Dlamini's story</button>
+    <div class="lab-head-actions">
+      <div class="radar" aria-hidden="true"><span class="radar-sweep"></span><span class="radar-blip"></span></div>
+      <button type="button" id="lab-play">▶ Play Mrs Dlamini's story</button>
+    </div>
   </div>
   <p class="hint lab-intro">This is a safe sandbox with the same rules and limits the engine uses.
     Move the controls and watch the points add up — nothing here touches real data.

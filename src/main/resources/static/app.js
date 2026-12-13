@@ -111,11 +111,52 @@ function setHealthPill(live) {
   pill.lastChild.textContent = live ? " live" : " degraded";
 }
 
+const sparkData = []; // recent-flag counts, one point per poll (~3s)
+
 function renderKpis(items) {
   const set = (id, v) => { const n = $(id); if (n) n.textContent = String(v); };
   set("kpi-flags", items.length);
   set("kpi-critical", items.filter((f) => String(f.severity).toUpperCase() === "CRITICAL").length);
   set("kpi-blocked", items.filter((f) => f.transactionDecision === "BLOCK").length);
+  // Sparkline from item timestamps: 24 buckets x 15s ending now (6-minute window),
+  // so it has shape on first load instead of accruing one point per poll.
+  const now = Date.now();
+  const times = items
+    .map((f) => Date.parse(f.createdAt || f.occurredAt || ""))
+    .filter((ts) => !Number.isNaN(ts));
+  sparkData.length = 0;
+  for (let b = 0; b < 24; b++) {
+    const start = now - (24 - b) * 15_000;
+    sparkData.push(times.filter((ts) => ts >= start && ts < start + 15_000).length);
+  }
+  drawSparkline();
+}
+
+function drawSparkline() {
+  const c = $("kpi-spark");
+  if (!c || sparkData.length < 2) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth || 200, h = 28;
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
+    c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+  }
+  const ctx = c.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const max = Math.max(1, ...sparkData);
+  const denom = 23; // fixed window: 24 polls ≈ 72 seconds of history
+  const point = (i, v) => [(i / denom) * w, h - 3 - (v / max) * (h - 8)];
+  ctx.beginPath();
+  sparkData.forEach((v, i) => {
+    const [x, y] = point(i, v);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.strokeStyle = "#f2a81d"; ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.lineTo(((sparkData.length - 1) / denom) * w, h);
+  ctx.lineTo(0, h);
+  ctx.closePath();
+  ctx.fillStyle = "rgba(242, 168, 29, 0.15)";
+  ctx.fill();
 }
 
 function renderRuleKpi() {

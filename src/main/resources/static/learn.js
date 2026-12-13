@@ -124,6 +124,21 @@ function buildLabRules() {
     const looks = document.createElement("p"); looks.textContent = "Looks for: " + rule.looksFor;
     const ex = document.createElement("p"); ex.textContent = "Example: " + rule.example;
     detail.append(why, looks, ex);
+    if (rule.id === "impossible-travel") {
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const wrap = document.createElement("div");
+      wrap.innerHTML = `<svg class="travel-arc" viewBox="0 0 320 92" role="img" aria-label="Animated route from South Africa to the United States — far too fast for a plane">
+        <path class="arc-path" d="M 28 72 Q 160 -18 292 52" fill="none"/>
+        <circle cx="28" cy="72" r="4.5" class="arc-node"/>
+        <circle cx="292" cy="52" r="4.5" class="arc-node arc-node-end"/>
+        <text x="28" y="90" text-anchor="middle" class="arc-label">ZA</text>
+        <text x="292" y="36" text-anchor="middle" class="arc-label">US</text>
+        ${reducedMotion
+          ? '<circle cx="292" cy="52" r="4" class="arc-plane"/>'
+          : '<circle r="4" class="arc-plane"><animateMotion dur="3s" repeatCount="indefinite" path="M 28 72 Q 160 -18 292 52"/></circle>'}
+      </svg>`;
+      detail.prepend(wrap);
+    }
     head.addEventListener("click", () => {
       const open = expandedLab.has(rule.id);
       if (open) expandedLab.delete(rule.id); else expandedLab.add(rule.id);

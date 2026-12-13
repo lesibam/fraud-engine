@@ -263,3 +263,37 @@ button:disabled { opacity: .55; cursor: wait; }
   .gauge-fill { transition: none; }
   .lab-rule, .lab-decision { transition: none; }
 }
+
+/* ---------- KPI sparkline + radar + travel arc (animatedillustrations) ---------- */
+.kpi-spark { display: block; width: 100%; height: 28px; margin-top: .45rem; }
+.lab-head-actions { display: inline-flex; align-items: center; gap: .9rem; }
+.radar {
+  position: relative; width: 46px; height: 46px; flex: none; border-radius: 50%;
+  border: 1px solid var(--line); background: var(--inset); overflow: hidden;
+}
+.radar::before, .radar::after {
+  content: ""; position: absolute; inset: 9px; border-radius: 50%; border: 1px solid var(--line-soft);
+}
+.radar::after { inset: 18px; }
+.radar-sweep {
+  position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(from 0deg, rgba(242, 168, 29, .55), rgba(242, 168, 29, .08) 55deg, transparent 70deg);
+  animation: radarsweep 5s linear infinite;
+}
+.radar-blip {
+  position: absolute; width: 5px; height: 5px; border-radius: 50%;
+  background: var(--red); top: 11px; right: 10px;
+  animation: blippulse 2.5s ease-in-out infinite;
+}
+@keyframes radarsweep { to { transform: rotate(360deg); } }
+@keyframes blippulse { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+.travel-arc { width: 100%; height: auto; display: block; margin: .3rem 0 .2rem; }
+.arc-path { stroke: var(--amber); stroke-width: 2; stroke-dasharray: 6 5; opacity: .85; animation: dashmove 1.1s linear infinite; }
+@keyframes dashmove { to { stroke-dashoffset: -22; } }
+.arc-node { fill: var(--muted); }
+.arc-node-end { fill: var(--red); }
+.arc-plane { fill: var(--amber); }
+.arc-label { fill: var(--muted); font: 700 10px var(--mono); letter-spacing: .08em; }
+@media (prefers-reduced-motion: reduce) {
+  .radar-sweep, .radar-blip, .arc-path { animation: none; }
+}
