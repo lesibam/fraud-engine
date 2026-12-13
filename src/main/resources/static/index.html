@@ -16,6 +16,9 @@
     </div>
   </div>
   <div class="topbar-status">
+    <nav class="topbar-nav" aria-label="Page sections">
+      <a href="#lab">Detection Lab</a>
+    </nav>
     <span id="health-pill" class="health-pill" role="status"><span class="live-dot" aria-hidden="true"></span>connecting</span>
     <span id="clock" class="clock" aria-label="Current time">--:--:--</span>
   </div>
@@ -201,6 +204,79 @@
   </aside>
 </main>
 
+<section id="lab" class="lab" aria-labelledby="lab-h">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">Interactive explainer</p>
+      <h2 id="lab-h">Detection Lab</h2>
+    </div>
+    <button type="button" id="lab-play">▶ Play Mrs Dlamini's story</button>
+  </div>
+  <p class="hint lab-intro">This is a safe sandbox with the same rules and limits the engine uses.
+    Move the controls and watch the points add up — nothing here touches real data.
+    Expand any rule to see what it looks for, in plain English.</p>
+
+  <div class="lab-grid">
+    <div class="lab-controls">
+      <div class="field">
+        <label for="lab-amount">Payment amount (ZAR) — <output id="lab-amount-out">R120</output></label>
+        <input id="lab-amount" type="range" min="0" max="60000" step="500" value="120">
+      </div>
+      <div class="field">
+        <label for="lab-payments10">Payments in the last 10 minutes — <output id="lab-payments10-out">1</output></label>
+        <input id="lab-payments10" type="range" min="0" max="12" step="1" value="1">
+      </div>
+      <div class="field">
+        <label for="lab-spendhour">Total spent in the last hour (ZAR) — <output id="lab-spendhour-out">R120</output></label>
+        <input id="lab-spendhour" type="range" min="0" max="100000" step="1000" value="1000">
+      </div>
+      <div class="field">
+        <label for="lab-multiple">Amount vs your usual spending — <output id="lab-multiple-out">×1</output></label>
+        <input id="lab-multiple" type="range" min="1" max="20" step="0.5" value="1">
+      </div>
+      <div class="field">
+        <label for="lab-country">Country of this payment</label>
+        <select id="lab-country">
+          <option value="ZA">South Africa (ZA)</option>
+          <option value="LS">Lesotho (LS)</option>
+          <option value="US">United States (US)</option>
+          <option value="KP">North Korea (KP) — blocklisted</option>
+        </select>
+      </div>
+      <div class="field lab-checks">
+        <label><input id="lab-history" type="checkbox" checked> I have a payment history (10+ past payments)</label>
+        <label><input id="lab-newmerchant" type="checkbox"> First time at this merchant</label>
+        <label><input id="lab-prevabroad" type="checkbox"> Previous payment was in South Africa, just now</label>
+      </div>
+      <div class="field">
+        <label for="lab-justunder">Payments just under R25,000 today — <output id="lab-justunder-out">0</output></label>
+        <input id="lab-justunder" type="range" min="0" max="6" step="1" value="0">
+      </div>
+    </div>
+
+    <div class="lab-results">
+      <div class="lab-score-row">
+        <span class="lab-score"><span id="lab-score">0</span><span class="lab-score-max">/100</span></span>
+        <span id="lab-decision" class="lab-decision lab-allow">ALLOW</span>
+      </div>
+      <div id="lab-gauge" class="gauge" role="meter" aria-label="Risk score" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="gauge-track">
+          <div class="gauge-zone zone-allow"></div>
+          <div class="gauge-zone zone-review"></div>
+          <div class="gauge-zone zone-block"></div>
+          <div id="lab-fill" class="gauge-fill"></div>
+        </div>
+        <div class="gauge-labels" aria-hidden="true">
+          <span>0 · ALLOW</span><span>30 · REVIEW</span><span>70 · BLOCK</span><span>100</span>
+        </div>
+      </div>
+      <ul id="lab-rules" class="lab-rules"></ul>
+    </div>
+  </div>
+  <p id="lab-story" class="lab-story" aria-live="polite"></p>
+</section>
+
 <script src="/app.js" defer></script>
+<script src="/learn.js" defer></script>
 </body>
 </html>

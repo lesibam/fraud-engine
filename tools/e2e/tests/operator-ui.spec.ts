@@ -54,6 +54,37 @@ test('flags table paginates forward and back', async ({ page }) => {
   await expect(page.locator('#flags-pageinfo')).toHaveText('Page 1', { timeout: 15_000 });
 });
 
+test('detection lab: sliders drive the gauge and rule explanations expand', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Detection Lab' })).toBeVisible();
+  await expect(page.locator('#lab-decision')).toHaveText('ALLOW');
+
+  // Big amount alone: amount-threshold fires (+35 -> REVIEW).
+  await page.locator('#lab-amount').evaluate((el) => {
+    (el as HTMLInputElement).value = '30000';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await expect(page.locator('#lab-score')).toHaveText('35');
+  await expect(page.locator('#lab-decision')).toHaveText('REVIEW');
+
+  // Blocklisted country adds blocklist (+60 -> BLOCK at 95).
+  await page.locator('#lab-country').selectOption('KP');
+  await expect(page.locator('#lab-score')).toHaveText('95');
+  await expect(page.locator('#lab-decision')).toHaveText('BLOCK');
+
+  // Expanding a rule shows its plain-English explanation.
+  await page.locator('#lab-rule-velocity-count .lab-rule-head').click();
+  await expect(page.locator('#lab-rule-velocity-count .lab-rule-head')).toContainText('trying again and again');
+  await expect(page.locator('#lab-rule-velocity-count .lab-rule-detail')).toContainText('tapped over and over');
+});
+
+test('detection lab: story playthrough ends blocked', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#lab-play').click();
+  await expect(page.locator('#lab-decision')).toHaveText('BLOCK', { timeout: 20_000 });
+  await expect(page.locator('#lab-story')).toContainText('Blocked');
+});
+
 test('rules panel renders a card per seeded rule with hit rates', async ({ page }) => {
   await page.goto('/');
   const cards = page.locator('article.rule-card');

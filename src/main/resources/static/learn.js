@@ -1,0 +1,231 @@
+"use strict";
+/* Detection Lab — interactive explainer (vanilla JS, no dependencies).
+   Mirrors the seeded rule defaults client-side for teaching only; the engine
+   remains the source of truth. Rule copy mirrors docs/rules-guide.md. */
+
+const LAB_RULES = [
+  {
+    id: "amount-threshold", name: "amount-threshold", nick: "the big purchase check",
+    points: 35, severity: "HIGH",
+    analogy: "A till alarm for unusually large single payments.",
+    looksFor: "One payment bigger than the limit for its currency (R25,000 for ZAR here).",
+    example: "You buy a car with your card — this fires, which is expected; alone it never blocks.",
+    evaluate: (s) => s.amount > 25000
+      ? `Amount R${fmtZar(s.amount)} exceeds the R25,000 limit.` : null,
+  },
+  {
+    id: "velocity-count", name: "velocity-count", nick: "trying again and again",
+    points: 25, severity: "MEDIUM",
+    analogy: "A card being tapped over and over in a short burst — a classic stolen-card test pattern.",
+    looksFor: "More than 5 payments within 10 minutes.",
+    example: "A glitchy card reader charging you 7 times in a minute looks exactly like this.",
+    evaluate: (s) => s.payments10 > 5
+      ? `${s.payments10} payments in 10 minutes, limit is 5.` : null,
+  },
+  {
+    id: "velocity-amount", name: "velocity-amount", nick: "a lot of money, very quickly",
+    points: 30, severity: "HIGH",
+    analogy: "Emptying the account before anyone notices, even if each payment looks ordinary.",
+    looksFor: "Everything spent in the last hour adding up to more than R50,000.",
+    example: "Ten R6,000 purchases in twenty minutes.",
+    evaluate: (s) => s.spendHour > 50000
+      ? `R${fmtZar(s.spendHour)} in one hour exceeds the R50,000 limit.` : null,
+  },
+  {
+    id: "impossible-travel", name: "impossible-travel", nick: "in two places at once",
+    points: 45, severity: "CRITICAL",
+    analogy: "Your card used in South Africa, then overseas minutes later — no plane flies that fast.",
+    looksFor: "Country changes faster than feasible travel time (under 2 hours here). Nearby countries (ZA/LS/SZ) are exempt.",
+    example: "Coffee in Johannesburg, shopping in London 20 minutes later. One of those isn't you.",
+    evaluate: (s) => s.prevAbroad && s.country !== "ZA" && s.country !== "LS"
+      ? `Country changed ZA -> ${s.country} almost immediately.` : null,
+  },
+  {
+    id: "spending-spike", name: "spending-spike", nick: "way above your normal",
+    points: 30, severity: "HIGH",
+    analogy: "Eight times your usual spending, judged against your own habits — not anyone else's.",
+    looksFor: "Payment more than 8× your typical (median) amount, once enough history exists to know what's normal.",
+    example: "R5,000 is everyday money for one person and a once-a-year purchase for another.",
+    evaluate: (s) => s.history && s.multiple > 8
+      ? `This is ${trimNum(s.multiple)}× your usual spending (limit 8×).` : null,
+  },
+  {
+    id: "new-merchant-high-value", name: "new-merchant-high-value", nick: "first time here, and it's expensive",
+    points: 20, severity: "MEDIUM",
+    analogy: "A first-ever big purchase at a brand-new shop — fraudsters love a clean first blow-out.",
+    looksFor: "First payment to this merchant, above R5,000.",
+    example: "Your first big appliance purchase at a new store. Usually nothing more happens.",
+    evaluate: (s) => s.newMerchant && s.amount >= 5000
+      ? `First payment to this merchant and it is R${fmtZar(s.amount)}.` : null,
+  },
+  {
+    id: "blocklist", name: "blocklist", nick: "on the never list",
+    points: 60, severity: "CRITICAL",
+    analogy: "Some places and categories are blocked in advance — no per-transaction judgement needed.",
+    looksFor: "Merchant, country (e.g. KP), or business category (e.g. gambling MCC 7995) on the blocklist.",
+    example: "A payment in North Korea never goes through, regardless of amount.",
+    evaluate: (s) => s.country === "KP"
+      ? `Country KP is blocklisted.` : null,
+  },
+  {
+    id: "structuring", name: "structuring", nick: "just under the line, again and again",
+    points: 40, severity: "HIGH",
+    analogy: "Splitting money into chunks just below R25,000 to dodge reporting — one is innocent, a pattern isn't.",
+    looksFor: "3 or more payments within 10% under the R25,000 threshold.",
+    example: "Three R24,000 payments in a day. A business invoicing R24,000 repeatedly trips this too.",
+    evaluate: (s) => s.justUnder >= 3
+      ? `${s.justUnder} payments just under R25,000.` : null,
+  },
+];
+
+function fmtZar(n) {
+  return Math.round(n).toLocaleString("en-ZA");
+}
+function trimNum(n) {
+  return Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10);
+}
+
+const labState = () => ({
+  amount: Number($("lab-amount").value),
+  payments10: Number($("lab-payments10").value),
+  spendHour: Number($("lab-spendhour").value),
+  multiple: Number($("lab-multiple").value),
+  country: $("lab-country").value,
+  history: $("lab-history").checked,
+  newMerchant: $("lab-newmerchant").checked,
+  prevAbroad: $("lab-prevabroad").checked,
+  justUnder: Number($("lab-justunder").value),
+});
+
+const expandedLab = new Set(["amount-threshold"]);
+
+function buildLabRules() {
+  const ul = $("lab-rules");
+  ul.replaceChildren();
+  for (const rule of LAB_RULES) {
+    const li = document.createElement("li");
+    li.className = "lab-rule is-dim";
+    li.id = "lab-rule-" + rule.id;
+    const head = document.createElement("button");
+    head.type = "button";
+    head.className = "lab-rule-head";
+    head.setAttribute("aria-expanded", String(expandedLab.has(rule.id)));
+    head.innerHTML = "";
+    const dot = document.createElement("span"); dot.className = "lab-rule-dot"; dot.setAttribute("aria-hidden", "true");
+    const name = document.createElement("span"); name.className = "lab-rule-name"; name.textContent = rule.name;
+    const nick = document.createElement("span"); nick.className = "lab-rule-nick"; nick.textContent = "— " + rule.nick;
+    const points = document.createElement("span"); points.className = "lab-rule-points"; points.id = "lab-points-" + rule.id;
+    points.textContent = rule.severity === "CRITICAL" ? `${rule.points} pts` : "";
+    head.append(dot, name, nick, points);
+    const detail = document.createElement("div");
+    detail.className = "lab-rule-detail";
+    detail.hidden = !expandedLab.has(rule.id);
+    const why = document.createElement("p"); why.className = "why"; why.textContent = rule.analogy;
+    const looks = document.createElement("p"); looks.textContent = "Looks for: " + rule.looksFor;
+    const ex = document.createElement("p"); ex.textContent = "Example: " + rule.example;
+    detail.append(why, looks, ex);
+    head.addEventListener("click", () => {
+      const open = expandedLab.has(rule.id);
+      if (open) expandedLab.delete(rule.id); else expandedLab.add(rule.id);
+      detail.hidden = open;
+      head.setAttribute("aria-expanded", String(!open));
+    });
+    li.append(head, detail);
+    ul.appendChild(li);
+  }
+}
+
+function renderLab() {
+  const s = labState();
+  // output labels
+  $("lab-amount-out").textContent = "R" + fmtZar(s.amount);
+  $("lab-payments10-out").textContent = String(s.payments10);
+  $("lab-spendhour-out").textContent = "R" + fmtZar(s.spendHour);
+  $("lab-multiple-out").textContent = "×" + trimNum(s.multiple);
+  $("lab-justunder-out").textContent = String(s.justUnder);
+
+  let total = 0;
+  for (const rule of LAB_RULES) {
+    const li = $("lab-rule-" + rule.id);
+    const pts = $("lab-points-" + rule.id);
+    let reason = null;
+    try { reason = rule.evaluate(s); } catch { reason = null; }
+    // reasons already carry the plain-English sentence for the fired state; keep them
+    // in the points label so the list doubles as the live explanation.
+    if (reason) {
+      total += rule.points;
+      li.classList.remove("is-dim");
+      li.classList.add("is-fired");
+      li.classList.toggle("is-critical", rule.severity === "CRITICAL");
+      pts.textContent = `+${rule.points} · ${reason}`;
+    } else {
+      li.classList.add("is-dim");
+      li.classList.remove("is-fired", "is-critical");
+      pts.textContent = rule.severity === "CRITICAL" ? `${rule.points} pts` : "";
+    }
+  }
+  total = Math.min(100, total);
+  $("lab-score").textContent = String(total);
+  $("lab-fill").style.width = total + "%";
+  const gauge = $("lab-gauge");
+  gauge.setAttribute("aria-valuenow", String(total));
+  const decision = $("lab-decision");
+  const label = total >= 70 ? "BLOCK" : total >= 30 ? "REVIEW" : "ALLOW";
+  decision.textContent = label;
+  decision.className = "lab-decision " + (label === "BLOCK" ? "lab-block" : label === "REVIEW" ? "lab-review" : "lab-allow");
+}
+
+function setLabControls(patch) {
+  const apply = (id, value, checkbox) => {
+    const elx = $(id);
+    if (!elx) return;
+    if (checkbox) elx.checked = !!value; else elx.value = String(value);
+  };
+  if (patch.amount !== undefined) apply("lab-amount", patch.amount);
+  if (patch.payments10 !== undefined) apply("lab-payments10", patch.payments10);
+  if (patch.spendHour !== undefined) apply("lab-spendhour", patch.spendHour);
+  if (patch.multiple !== undefined) apply("lab-multiple", patch.multiple);
+  if (patch.country !== undefined) apply("lab-country", patch.country);
+  if (patch.history !== undefined) apply("lab-history", patch.history, true);
+  if (patch.newMerchant !== undefined) apply("lab-newmerchant", patch.newMerchant, true);
+  if (patch.prevAbroad !== undefined) apply("lab-prevabroad", patch.prevAbroad, true);
+  if (patch.justUnder !== undefined) apply("lab-justunder", patch.justUnder);
+  renderLab();
+}
+
+const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function playStory() {
+  const btn = $("lab-play");
+  const story = $("lab-story");
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const wait = reduced ? 60 : 1400;
+  btn.disabled = true;
+  try {
+    story.textContent = "Meet Mrs Dlamini. First, her weekly groceries…";
+    setLabControls({ amount: 480, payments10: 1, spendHour: 480, multiple: 1, country: "ZA", history: true, newMerchant: false, prevAbroad: false, justUnder: 0 });
+    await sleepMs(wait);
+    story.textContent = "Nothing fires — payment allowed, silently. Now suppose her card is stolen that evening…";
+    await sleepMs(wait);
+    setLabControls({ amount: 31000, payments10: 2, spendHour: 31500, multiple: 12, country: "US", newMerchant: true, prevAbroad: true });
+    await sleepMs(wait);
+    story.textContent = "Big purchase + impossible travel + spending spike + new merchant — points pile up. Then three more payments just under R25,000, from a blocklisted country…";
+    await sleepMs(wait);
+    setLabControls({ amount: 24000, payments10: 8, spendHour: 80000, country: "KP", justUnder: 3 });
+    await sleepMs(wait);
+    story.textContent = "Blocked — and every check wrote down exactly what it saw, so a reviewer can explain the decision in one sentence. Try the controls yourself now.";
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+/* init (script is deferred, DOM is ready) */
+buildLabRules();
+for (const id of ["lab-amount", "lab-payments10", "lab-spendhour", "lab-multiple", "lab-justunder"]) {
+  $(id).addEventListener("input", renderLab);
+}
+for (const id of ["lab-country", "lab-history", "lab-newmerchant", "lab-prevabroad"]) {
+  $(id).addEventListener("change", renderLab);
+}
+$("lab-play").addEventListener("click", playStory);
+renderLab();
