@@ -45,7 +45,14 @@ public final class EvaluateTransactionUseCaseImpl implements EvaluateTransaction
                 return EvaluationResult.alreadyProcessed();
             }
         }
-        transactions.saveIfAbsent(cmd.transaction());
+        // external_id is the business idempotency key (UNIQUE): a resubmission whose
+        // external_id already exists is a duplicate — ack/no-op. Proceeding would insert
+        // an evaluation FK-referencing a transaction id that was never stored (new UUID,
+        // same external_id), crashing the transaction into a retry storm ending in the
+        // DLT. (Found by the poison-pill e2e, 2026-12-13.)
+        if (!transactions.saveIfAbsent(cmd.transaction())) {
+            return EvaluationResult.alreadyProcessed();
+        }
         var engineResult = engine.evaluateWithAi(cmd.transaction());
         var evaluation = engineResult.evaluation();
         evaluations.save(evaluation);
