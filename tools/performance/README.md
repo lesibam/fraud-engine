@@ -61,3 +61,19 @@ machine/JVM/DB placement alongside any results you quote.
   as data grows — caching or partitioning (ADR 0003) is the scaling path.
 - k6 numbers depend on co-located Postgres on the same VM — treat them as
   regression signals, not capacity guarantees.
+
+### 2026-12-13 containerised run (app in Docker, `app:11080` on the compose network)
+
+- With the old app settings (768 MiB limit, `MaxRAMPercentage=75`) the container was
+  **OOM-killed seconds into load** — heap cap leaves too little room for
+  metaspace/threads/direct buffers. Compose now uses mem 1280m, heap 55%, explicit
+  `-XX:+UseG1GC` (the 2-CPU cap otherwise selects Serial GC). Peak RSS ~996 MiB.
+- `evaluations.js load` (25 VUs, 2m10s): **9,502 requests, 73 req/s, 0% errors**;
+  HTTP avg 290 ms, p95 760 ms, p99 1.18 s (latency thresholds crossed). Engine-only
+  timer (Prometheus) averaged ~37 ms under load. This is slower than the host-jar
+  baseline above — dataset growth (106k transactions; ~9.7k per k6 customer feeding
+  history loads) and the 2-CPU/1-CPU container caps for app/Postgres on this VM
+  dominate; re-measure on target-sized infra before quoting capacity.
+- `evaluations.js smoke` (2 VUs): 44 req/s, avg 38 ms, p95 63 ms, 0% errors.
+- `flags-read.js smoke`: 0% errors, median 6 ms; p95 261 ms driven by `/rules`
+  full-window aggregates (known, see above).
