@@ -86,6 +86,15 @@ story, and what happens when you're declined — is in
 
 ## Adding a ninth rule
 
+**Quick path — declarative YAML** (no Java): add an entry to
+`src/main/resources/declarative-rules.yaml` (condition tree over named facts:
+amount, hour, velocity counts/sums, merchant familiarity, median ratios, structuring
+bands, …), seed a disabled `rule_definition` row (Flyway), restart, then enable via the
+admin API. Thresholds can reference `rule_definition.params` (`param:`) for no-redeploy
+tuning. Full reference: [docs/DECLARATIVE_RULES.md](docs/DECLARATIVE_RULES.md).
+
+**Full path — code rule** (when facts can't express the logic):
+
 1. Write a `final class …Rule implements FraudRule` in `domain/rules` (pure, params-only thresholds).
 2. Register it as a bean in `config/RuleEngineConfig`.
 3. Seed a `rule_definition` row (next Flyway migration, or an admin `PUT` after seeding disabled).

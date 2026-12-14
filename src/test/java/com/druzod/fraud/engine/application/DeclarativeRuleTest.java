@@ -1,0 +1,183 @@
+package com.druzod.fraud.engine.application;
+
+import com.druzod.fraud.engine.application.engine.DeclarativeRule;
+import com.druzod.fraud.engine.application.engine.DeclarativeRuleSpec;
+import com.druzod.fraud.engine.application.engine.MapRuleParameters;
+import com.druzod.fraud.engine.application.engine.SnapshotCustomerHistory;
+import com.druzod.fraud.engine.domain.model.Channel;
+import com.druzod.fraud.engine.domain.model.CountryCode;
+import com.druzod.fraud.engine.domain.model.CustomerId;
+import com.druzod.fraud.engine.domain.model.MerchantId;
+import com.druzod.fraud.engine.domain.model.Money;
+import com.druzod.fraud.engine.domain.model.Transaction;
+import com.druzod.fraud.engine.domain.model.TransactionCategory;
+import com.druzod.fraud.engine.domain.model.TransactionId;
+import com.druzod.fraud.engine.domain.rule.RuleContext;
+import com.druzod.fraud.engine.domain.rule.RuleOutcome;
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Declarative (YAML-spec) rule evaluation: facts, combinators, param overrides,
+ * insufficient-history behaviour. Specs are built from maps exactly as the YAML
+ * loader produces them.
+ */
+class DeclarativeRuleTest {
+
+    private static Transaction txn(String amount, String currency, String merchant,
+                                   String country, String occurredAt) {
+        return new Transaction(new TransactionId(UUID.randomUUID()), "EXT-" + UUID.randomUUID(),
+                new CustomerId("CUST-1"), new Money(new BigDecimal(amount), currency),
+                new MerchantId(merchant), "5812", new CountryCode(country),
+                Channel.CARD_PRESENT, "dev-1", TransactionCategory.ENTERTAINMENT,
+                Instant.parse(occurredAt));
+    }
+
+    private static RuleContext ctx(Transaction subject, List<Transaction> prior,
+                                   Map<String, Object> params) {
+        var history = new SnapshotCustomerHistory(prior, subject.occurredAt(), subject.amount().currency());
+        return new RuleContext(subject, new MapRuleParameters(params), history);
+    }
+
+    private static DeclarativeRule rule(Map<String, Object> specMap) {
+        return new DeclarativeRule(DeclarativeRuleSpec.fromMap(specMap));
+    }
+
+    private static boolean fired(RuleOutcome outcome) {
+        return outcome instanceof RuleOutcome.Fired;
+    }
+
+    @Test
+    void nightTimeHighValueFromYamlShape() {
+        var rule = rule(Map.of(
+                "id", "night-time-high-value", "severity", "HIGH", "score", 25,
+                "message", "night high value", "signals", List.of(),
+                "all", List.of(
+                        Map.of("fact", "hourUtc", "op", "between", "values", List.of(0, 3)),
+                        Map.of("fact", "amount", "op", "gte", "value", 10000, "currency", "ZAR"))));
+        var night = txn("15000.00", "ZAR", "MER-1", "ZA", "2026-12-13T02:00:00Z");
+        var day = txn("15000.00", "ZAR", "MER-1", "ZA", "2026-12-13T10:00:00Z");
+        var wrongCurrency = txn("15000.00", "USD", "MER-1", "ZA", "2026-12-13T02:00:00Z");
+        assertTrue(fired(rule.evaluate(ctx(night, List.of(), Map.of()))));
+        var dayOutcome = rule.evaluate(ctx(day, List.of(), Map.of()));
+        assertInstanceOf(RuleOutcome.NotFired.class, dayOutcome);
+        assertInstanceOf(RuleOutcome.NotFired.class, rule.evaluate(ctx(wrongCurrency, List.of(), Map.of())),
+                "currency condition must not pass for USD when ZAR required");
+        // evidence carries the compared facts
+        var firedOutcome = (RuleOutcome.Fired) rule.evaluate(ctx(night, List.of(), Map.of()));
+        assertEquals("15000", String.valueOf(firedOutcome.evidence().get("amount")));
+        assertEquals("2", String.valueOf(firedOutcome.evidence().get("hourUtc")));
+    }
+
+    @Test
+    void recentCountWindowFact() {
+        var rule = rule(Map.of(
+                "id", "burst", "severity", "MEDIUM", "score", 10, "message", "burst",
+                "signals", List.of("RECENT_TRANSACTIONS"),
+                "all", List.of(Map.of("fact", "recentCount", "window", "PT10M", "op", "gt", "value", 5))));
+        var subject = txn("10.00", "ZAR", "MER-1", "ZA", "2026-12-13T10:06:00Z");
+        var prior6 = List.of(0, 1, 2, 3, 4, 5).stream()
+                .map(i -> txn("10.00", "ZAR", "MER-1", "ZA", "2026-12-13T10:0" + i + ":00Z")).toList();
+        var prior2 = prior6.subList(0, 2);
+        assertTrue(fired(rule.evaluate(ctx(subject, prior6, Map.of()))));
+        assertInstanceOf(RuleOutcome.NotFired.class, rule.evaluate(ctx(subject, prior2, Map.of())));
+    }
+
+    @Test
+    void paramOverrideBeatsYamlLiteralAndEmptyHistoryDoesNotFire() {
+        var rule = rule(Map.of(
+                "id", "high-value-new-merchant", "severity", "MEDIUM", "score", 20,
+                "message", "new merchant high value",
+                "signals", List.of("MERCHANT_HISTORY", "LAST_LOCATION"),
+                "all", List.of(
+                        Map.of("fact", "hasHistory", "op", "isTrue"),
+                        Map.of("fact", "merchantKnown", "op", "isFalse"),
+                        Map.of("fact", "amount", "op", "gte", "param", "minAmount", "value", 5000, "currency", "ZAR"))));
+        var prior = List.of(txn("100.00", "ZAR", "MER-OLD", "ZA", "2026-12-12T10:00:00Z"));
+        var at6000 = txn("6000.00", "ZAR", "MER-NEW", "ZA", "2026-12-13T10:00:00Z");
+        var at5500 = txn("5500.00", "ZAR", "MER-NEW", "ZA", "2026-12-13T10:00:00Z");
+        // default param present (minAmount=6000 from rule_definition-style params)
+        assertInstanceOf(RuleOutcome.NotFired.class,
+                rule.evaluate(ctx(at5500, prior, Map.of("minAmount", 6000))),
+                "5500 < param floor 6000 must not fire");
+        assertTrue(fired(rule.evaluate(ctx(at6000, prior, Map.of("minAmount", 6000)))));
+        // absent param falls back to YAML literal 5000
+        assertTrue(fired(rule.evaluate(ctx(at5500, prior, Map.of()))));
+        // empty history -> hasHistory false -> never fires (insufficient data, no throw)
+        assertInstanceOf(RuleOutcome.NotFired.class,
+                rule.evaluate(ctx(at6000, List.of(), Map.of("minAmount", 6000))));
+    }
+
+    @Test
+    void amountVsMedianAbsentIsNotFiredNeverThrows() {
+        var rule = rule(Map.of(
+                "id", "spike", "severity", "HIGH", "score", 30, "message", "spike",
+                "signals", List.of("BASELINE_STATS"),
+                "all", List.of(Map.of("fact", "amountVsMedian", "op", "gt", "value", 8, "window", "P30D"))));
+        var subject = txn("1000.00", "ZAR", "MER-1", "ZA", "2026-12-13T10:00:00Z");
+        assertInstanceOf(RuleOutcome.NotFired.class, rule.evaluate(ctx(subject, List.of(), Map.of())));
+        var prior = new java.util.ArrayList<Transaction>();
+        for (int i = 0; i < 10; i++) {
+            prior.add(txn("100.00", "ZAR", "MER-1", "ZA", "2026-12-1" + (i % 10) + "T10:00:00Z"));
+        }
+        assertTrue(fired(rule.evaluate(ctx(subject, prior, Map.of()))),
+                "1000 / median 100 = 10x > 8 must fire");
+    }
+
+    @Test
+    void structuringCountFactCountsInBandPriors() {
+        var rule = rule(Map.of(
+                "id", "struct", "severity", "HIGH", "score", 40, "message", "structuring",
+                "signals", List.of("RECENT_TRANSACTIONS"),
+                "all", List.of(Map.of("fact", "structuringCount", "window", "PT24H",
+                        "threshold", 25000, "bandPercent", 10, "currency", "ZAR", "op", "gte", "value", 2))));
+        var subject = txn("24000.00", "ZAR", "MER-1", "ZA", "2026-12-13T12:00:00Z");
+        var inBand = List.of(
+                txn("24000.00", "ZAR", "MER-1", "ZA", "2026-12-13T10:00:00Z"),
+                txn("23000.00", "ZAR", "MER-1", "ZA", "2026-12-13T11:00:00Z"),
+                txn("100.00", "ZAR", "MER-1", "ZA", "2026-12-13T11:30:00Z")); // out of band
+        assertTrue(fired(rule.evaluate(ctx(subject, inBand, Map.of()))));
+        assertInstanceOf(RuleOutcome.NotFired.class,
+                rule.evaluate(ctx(subject, inBand.subList(0, 1), Map.of())));
+    }
+
+    @Test
+    void anyCombinatorAndCountryChangedWithin() {
+        var rule = rule(Map.of(
+                "id", "geo", "severity", "CRITICAL", "score", 45, "message", "geo",
+                "signals", List.of("LAST_LOCATION"),
+                "any", List.of(
+                        Map.of("fact", "countryChangedWithin", "window", "PT2H", "op", "isTrue"),
+                        Map.of("fact", "country", "op", "in", "values", List.of("KP", "IR")))));
+        var prior = List.of(txn("10.00", "ZAR", "MER-1", "GB", "2026-12-13T10:00:00Z"));
+        var moved = txn("10.00", "ZAR", "MER-1", "US", "2026-12-13T10:30:00Z");
+        var blocked = txn("10.00", "ZAR", "MER-1", "KP", "2026-12-13T14:00:00Z");
+        var calm = txn("10.00", "ZAR", "MER-1", "GB", "2026-12-13T10:30:00Z");
+        assertTrue(fired(rule.evaluate(ctx(moved, prior, Map.of()))));
+        assertTrue(fired(rule.evaluate(ctx(blocked, prior, Map.of()))));
+        assertInstanceOf(RuleOutcome.NotFired.class, rule.evaluate(ctx(calm, prior, Map.of())));
+    }
+
+    @Test
+    void invalidSpecsFailFastAtLoad() {
+        var unknownFact = Map.of("id", "x", "severity", "LOW", "score", 1, "message", "m",
+                "all", List.of(Map.of("fact", "nonsense", "op", "eq", "value", 1)));
+        assertThrows(IllegalArgumentException.class, () -> DeclarativeRuleSpec.fromMap(unknownFact));
+        var missingWindow = Map.of("id", "x", "severity", "LOW", "score", 1, "message", "m",
+                "all", List.of(Map.of("fact", "recentCount", "op", "gt", "value", 5)));
+        assertThrows(IllegalArgumentException.class, () -> DeclarativeRuleSpec.fromMap(missingWindow));
+        var badSeverity = Map.of("id", "x", "severity", "HUGE", "score", 1, "message", "m",
+                "all", List.of(Map.of("fact", "amount", "op", "gt", "value", 5)));
+        assertThrows(IllegalArgumentException.class, () -> DeclarativeRuleSpec.fromMap(badSeverity));
+    }
+}

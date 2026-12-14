@@ -523,8 +523,10 @@ class PersistenceAdapterTest {
     void hitStatsCountsFiredErroredAndRateOverEvaluations() {
         seedAggregateFixture();
         var stats = evaluationRepository.hitStats(Duration.ofDays(1));
-        // all 8 seeded rules present
-        assertThat(stats).hasSize(8);
+        // all seeded rules present: 8 code rules + 2 declarative YAML rules (V9, disabled/SHADOW)
+        assertThat(stats).hasSize(10);
+        assertThat(stats.get(new RuleId("night-time-high-value")).fired()).isZero();
+        assertThat(stats.get(new RuleId("high-value-new-merchant")).fired()).isZero();
         var velocity = stats.get(new RuleId("velocity-count"));
         assertThat(velocity.evaluated()).isEqualTo(3); // post-hoc definition: evaluations in window
         assertThat(velocity.fired()).isEqualTo(2);
@@ -544,8 +546,15 @@ class PersistenceAdapterTest {
         var all = ruleDefinitionPort.loadAll();
         assertThat(all).extracting(d -> d.ruleId().value()).containsExactlyInAnyOrder(
                 "amount-threshold", "velocity-count", "velocity-amount", "impossible-travel",
-                "spending-spike", "new-merchant-high-value", "blocklist", "structuring");
-        assertThat(all).allMatch(d -> d.version() == 1 && d.enabled() && d.mode() == RuleMode.ACTIVE);
+                "spending-spike", "new-merchant-high-value", "blocklist", "structuring",
+                "night-time-high-value", "high-value-new-merchant");
+        // code rules: enabled ACTIVE; declarative YAML rules (V9): disabled SHADOW until enabled
+        assertThat(all).filteredOn(d -> !d.ruleId().value().equals("night-time-high-value")
+                        && !d.ruleId().value().equals("high-value-new-merchant"))
+                .allMatch(d -> d.version() == 1 && d.enabled() && d.mode() == RuleMode.ACTIVE);
+        assertThat(all).filteredOn(d -> d.ruleId().value().equals("night-time-high-value")
+                        || d.ruleId().value().equals("high-value-new-merchant"))
+                .allMatch(d -> d.version() == 1 && !d.enabled() && d.mode() == RuleMode.SHADOW);
 
         var amount = all.stream().filter(d -> d.ruleId().value().equals("amount-threshold")).findFirst().orElseThrow();
         @SuppressWarnings("unchecked")

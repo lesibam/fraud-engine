@@ -1,0 +1,43 @@
+# Declarative fraud rules — interpreted by DeclarativeRule (application.engine).
+# Each entry becomes a FraudRule bean at startup. Rules still need a rule_definition
+# row before they can fire (seeded disabled/SHADOW in V9); enabling/mode/params are
+# then adjustable via the admin API with no redeploy. Full reference: docs/DECLARATIVE_RULES.md
+#
+# Condition tree: {all: [...]} | {any: [...]} | leaf {fact, op, value|values|param, window?, currency?}
+# Leaf 'param' reads the threshold from rule_definition.params (admin-editable),
+# falling back to the YAML literal 'value'/'values'.
+rules:
+  # Example 1: high-value transaction in the small hours (UTC). No history needed.
+  - id: night-time-high-value
+    version: 1
+    severity: HIGH
+    score: 25
+    message: "High-value transaction in the small hours (00:00-04:00 UTC)."
+    signals: []
+    all:
+      - fact: hourUtc
+        op: between
+        values: [0, 3]  # hours 00,01,02,03 UTC
+      - fact: amount
+        op: gte
+        value: 10000
+        currency: ZAR
+
+  # Example 2: first transaction with a new merchant at/above a floor — the declarative
+  # equivalent of the code rule new-merchant-high-value (minAmount param-overridable).
+  - id: high-value-new-merchant
+    version: 1
+    severity: MEDIUM
+    score: 20
+    message: "First transaction with a new merchant at or above the high-value floor."
+    signals: [MERCHANT_HISTORY, LAST_LOCATION]
+    all:
+      - fact: hasHistory
+        op: isTrue
+      - fact: merchantKnown
+        op: isFalse
+      - fact: amount
+        op: gte
+        param: minAmount
+        value: 5000
+        currency: ZAR

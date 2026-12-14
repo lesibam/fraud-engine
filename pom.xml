@@ -87,6 +87,11 @@
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-registry-prometheus</artifactId>
         </dependency>
+        <!-- YAML parsing for declarative rules (config layer only) -->
+        <dependency>
+            <groupId>org.yaml</groupId>
+            <artifactId>snakeyaml</artifactId>
+        </dependency>
         <!-- UUIDv7 ids: time-ordered, index-friendly primary keys (guide §4.1) -->
         <dependency>
             <groupId>com.github.f4b6a3</groupId>
