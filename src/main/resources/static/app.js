@@ -176,7 +176,7 @@ function drawSparkline() {
 function renderRuleKpi() {
   const active = rulesCache.filter((r) => r.enabled).length;
   const elNum = $("kpi-rules");
-  if (elNum) elNum.textContent = `${active}/${rulesCache.length || 8}`;
+  if (elNum) elNum.textContent = `${active}/${rulesCache.length || 0}`;
 }
 
 function severityBadge(sev) {

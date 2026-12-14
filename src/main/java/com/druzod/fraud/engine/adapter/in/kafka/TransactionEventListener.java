@@ -184,7 +184,9 @@ public class TransactionEventListener {
                     return payload.customerId();
                 }
             } catch (RuntimeException ignored) {
-                // Unparseable payloads fall through to the record key.
+                // Unparseable payloads fall through to the record key (AUD-12: logged at debug).
+                log.debug("DLT key derivation: payload unparseable, falling back to record key: {}",
+                        ignored.toString());
             }
         }
         return record.key();

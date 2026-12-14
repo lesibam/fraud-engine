@@ -96,7 +96,8 @@ public class OnnxModelScorer implements ModelScorerPort {
             if (holder != null) holder.session().close();
             if (holder != null) holder.env().close();
         } catch (Exception ignored) {
-            // shutdown best-effort
+            // shutdown best-effort (AUD-12: no longer silent)
+            log.debug("best-effort model close failed: {}", ignored.toString());
         }
         if (executor != null) executor.shutdownNow();
     }

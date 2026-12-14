@@ -2,7 +2,6 @@ package com.druzod.fraud.engine.config;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.core.io.support.EncodedResource;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
