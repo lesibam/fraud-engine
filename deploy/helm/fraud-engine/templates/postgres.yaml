@@ -1,0 +1,67 @@
+{{- if .Values.postgresql.enabled }}
+# Dev/smoke only — production uses managed HA Postgres via config.db.url.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "fraud-engine.fullname" . }}-postgres
+  labels:
+    {{- include "fraud-engine.labels" . | nindent 4 }}
+spec:
+  selector:
+    app: {{ include "fraud-engine.fullname" . }}-postgres
+  ports:
+    - port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "fraud-engine.fullname" . }}-postgres
+  labels:
+    {{- include "fraud-engine.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ include "fraud-engine.fullname" . }}-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: {{ include "fraud-engine.fullname" . }}-postgres
+  template:
+    metadata:
+      labels:
+        app: {{ include "fraud-engine.fullname" . }}-postgres
+    spec:
+      containers:
+        - name: postgres
+          image: {{ .Values.postgresql.image }}
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: fraud
+            - name: POSTGRES_USER
+              value: fraud
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "fraud-engine.secretName" . }}
+                  key: DB_PASSWORD
+            - name: POSTGRES_HOST_AUTH_METHOD
+              value: scram-sha-256
+          resources:
+            {{- toYaml .Values.postgresql.resources | nindent 12 }}
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U fraud -d fraud"]
+            periodSeconds: 5
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: {{ .Values.postgresql.storage }}
+{{- end }}

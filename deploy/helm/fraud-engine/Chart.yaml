@@ -1,0 +1,9 @@
+apiVersion: v2
+name: fraud-engine
+description: Fraud rule engine (Spring Boot 4 / Java 25) — Kafka ingestion, versioned rules, explainable flags
+type: application
+version: 1.0.0
+appVersion: "1.0.0-SNAPSHOT"
+home: https://github.com/lesibam/fraud-engine
+maintainers:
+  - name: fraud-engine team

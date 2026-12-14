@@ -1,0 +1,129 @@
+# Default values for the fraud-engine chart.
+# Production shape: external managed Postgres + Kafka (set config.db.url /
+# config.kafkaBootstrapServers), real Secret created externally (secret.create=false),
+# secure profile + TLS ingress. See docs/K8S.md and the chart README.
+
+replicaCount: 2
+
+image:
+  repository: fraud-engine
+  tag: ""            # empty = Chart appVersion
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1001
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+# Measured sizing (see docs/K8S.md): heap is 55% of the memory limit via
+# JAVA_TOOL_OPTIONS below; limits must match.
+resources:
+  requests:
+    cpu: 500m
+    memory: 512Mi
+  limits:
+    cpu: "2"
+    memory: 1280Mi
+
+service:
+  type: ClusterIP
+  port: 11080
+  annotations: {}
+
+probes:
+  startup:
+    path: /actuator/health/liveness
+    periodSeconds: 5
+    failureThreshold: 30
+  readiness:
+    path: /actuator/health/readiness
+    periodSeconds: 10
+    failureThreshold: 6
+  liveness:
+    path: /actuator/health/liveness
+    periodSeconds: 20
+    failureThreshold: 3
+
+ingress:
+  enabled: false
+  className: nginx
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+  hosts:
+    - host: fraud.example.internal
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: fraud-engine-tls
+      hosts: [fraud.example.internal]
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6   # = Kafka partition count; more adds REST capacity only
+  targetCPUUtilizationPercentage: 60
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+networkPolicy:
+  enabled: false
+  ingressFromNamespace: ingress-nginx
+
+# Non-sensitive configuration (rendered into a ConfigMap).
+config:
+  springProfilesActive: local        # production: secure (+ issuer env, see docs/K8S.md)
+  db:
+    url: "jdbc:postgresql://postgres:5432/fraud"
+    username: fraud
+  kafkaBootstrapServers: "kafka:9092"
+  javaToolOptions: "-XX:MaxRAMPercentage=55.0 -XX:+UseG1GC"
+  rateLimitRps: "200"                 # must exceed aggregate client rate
+  dbPoolMax: "10"
+  extraEnv: {}
+
+# Secret handling: production creates <release>-secret (or config.secret.name)
+# from your secret store. secret.create=true is for dev/smoke only.
+secret:
+  create: false
+  name: ""
+  dbPassword: ""
+  extra: {}
+
+# Optional in-chart dev data services (smoke tests / local kind). NEVER for production data.
+postgresql:
+  enabled: false
+  image: postgres:17-alpine
+  storage: 2Gi
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {cpu: "1", memory: 256Mi}
+
+kafka:
+  enabled: false
+  image: apache/kafka:4.0.0
+  resources:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {cpu: "2", memory: 900Mi}

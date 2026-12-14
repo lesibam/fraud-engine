@@ -1,0 +1,47 @@
+{{- define "fraud-engine.name" -}}
+{{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
+{{- define "fraud-engine.fullname" -}}
+{{- if .Values.fullnameOverride -}}
+{{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" -}}
+{{- else -}}
+{{- $name := default .Chart.Name .Values.nameOverride -}}
+{{- if contains $name .Release.Name -}}
+{{- .Release.Name | trunc 63 | trimSuffix "-" -}}
+{{- else -}}
+{{- printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "fraud-engine.labels" -}}
+app.kubernetes.io/name: {{ include "fraud-engine.name" . }}
+helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version | replace "+" "_" }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+{{- end -}}
+
+{{- define "fraud-engine.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "fraud-engine.name" . }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end -}}
+
+{{- define "fraud-engine.serviceAccountName" -}}
+{{- if .Values.serviceAccount.create -}}
+{{- default (include "fraud-engine.fullname" .) .Values.serviceAccount.name -}}
+{{- else -}}
+{{- default "default" .Values.serviceAccount.name -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "fraud-engine.secretName" -}}
+{{- if .Values.secret.create -}}
+{{- include "fraud-engine.fullname" . -}}
+{{- else if .Values.secret.name -}}
+{{- .Values.secret.name -}}
+{{- else -}}
+{{- include "fraud-engine.fullname" . -}}
+{{- end -}}
+{{- end -}}

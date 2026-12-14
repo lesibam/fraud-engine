@@ -1,0 +1,110 @@
+{{- if .Values.kafka.enabled }}
+# Dev/smoke only — production uses managed 3-broker Kafka RF>=3.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "fraud-engine.fullname" . }}-kafka
+  labels:
+    {{- include "fraud-engine.labels" . | nindent 4 }}
+spec:
+  selector:
+    app: {{ include "fraud-engine.fullname" . }}-kafka
+  ports:
+    - name: client
+      port: 9092
+      targetPort: 9092
+    - name: controller
+      port: 9093
+      targetPort: 9093
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "fraud-engine.fullname" . }}-kafka
+  labels:
+    {{- include "fraud-engine.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: {{ include "fraud-engine.fullname" . }}-kafka
+  template:
+    metadata:
+      labels:
+        app: {{ include "fraud-engine.fullname" . }}-kafka
+    spec:
+      containers:
+        - name: kafka
+          image: {{ .Values.kafka.image }}
+          ports:
+            - containerPort: 9092
+          env:
+            - name: KAFKA_HEAP_OPTS
+              value: "-Xms128m -Xmx512m"
+            - name: CLUSTER_ID
+              value: "MkU3OEVBNTcwNTJENDM2QkZB"
+            - name: KAFKA_NODE_ID
+              value: "1"
+            - name: KAFKA_PROCESS_ROLES
+              value: "broker,controller"
+            - name: KAFKA_CONTROLLER_QUORUM_VOTERS
+              value: "1@{{ include "fraud-engine.fullname" . }}-kafka:9093"
+            - name: KAFKA_LISTENERS
+              value: "PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093"
+            - name: KAFKA_ADVERTISED_LISTENERS
+              value: "PLAINTEXT://{{ include "fraud-engine.fullname" . }}-kafka:9092"
+            - name: KAFKA_CONTROLLER_LISTENER_NAMES
+              value: "CONTROLLER"
+            - name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP
+              value: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT"
+            - name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR
+              value: "1"
+            - name: KAFKA_TRANSACTION_STATE_LOG_MIN_ISR
+              value: "1"
+            - name: KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR
+              value: "1"
+            - name: KAFKA_AUTO_CREATE_TOPICS_ENABLE
+              value: "false"
+            - name: KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS
+              value: "0"
+          resources:
+            {{- toYaml .Values.kafka.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/kafka/data
+      volumes:
+        - name: data
+          emptyDir: {}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "fraud-engine.fullname" . }}-kafka-init
+  labels:
+    {{- include "fraud-engine.labels" . | nindent 4 }}
+spec:
+  backoffLimit: 6
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: kafka-init
+          image: {{ .Values.kafka.image }}
+          command: ["bash", "-c"]
+          args:
+            - |
+              KAFKA={{ include "fraud-engine.fullname" . }}-kafka:9092
+              for i in $(seq 1 30); do
+                /opt/kafka/bin/kafka-topics.sh --bootstrap-server $KAFKA --list && break || sleep 5;
+              done
+              /opt/kafka/bin/kafka-topics.sh --bootstrap-server $KAFKA --create --if-not-exists \
+                --topic fraud.transactions.categorized.v1 --partitions 6 --replication-factor 1 \
+                --config cleanup.policy=compact,delete
+              /opt/kafka/bin/kafka-topics.sh --bootstrap-server $KAFKA --create --if-not-exists \
+                --topic fraud.transactions.categorized.v1.dlt --partitions 6 --replication-factor 1
+              /opt/kafka/bin/kafka-topics.sh --bootstrap-server $KAFKA --create --if-not-exists \
+                --topic fraud.flags.raised.v1 --partitions 6 --replication-factor 1
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: 250m, memory: 512Mi}
+{{- end }}

@@ -35,6 +35,37 @@ Gotchas found during the smoke test (already fixed in these manifests):
 - Kafka Service must also expose port **9093** (KRaft controller RPC; quorum voters use `kafka:9093`).
 - On a 2-CPU kind node, smoke-sized requests are required (dev overlay patches app to 250m/768Mi).
 
+## Helm chart (`deploy/helm/fraud-engine`)
+
+```bash
+# Production-shaped: external managed Postgres/Kafka + externally-created Secret
+helm install fraud-engine deploy/helm/fraud-engine -n fraud-engine --create-namespace \
+  --set config.db.url=jdbc:postgresql://<pg-host>:5432/fraud \
+  --set config.kafkaBootstrapServers=<kafka>:9093 \
+  --set config.springProfilesActive=secure \
+  --set image.repository=<registry>/fraud-engine --set image.tag=<release>
+
+# Smoke test on kind (in-chart dev Postgres/Kafka, 1 replica):
+kind load docker-image fraud-engine:dev --name fraud-lite
+helm install fraud-engine deploy/helm/fraud-engine -n fraud-engine --create-namespace \
+  -f deploy/helm/values-dev.yaml --set secret.dbPassword=...
+```
+
+Chart defaults are the production shape (external data services, `secret.create=false`,
+values JSON-schema validated). `values-dev.yaml` enables the in-chart dev Postgres/Kafka
+and disables the HPA (dev only). Gotchas found in smoke testing:
+- `image.tag: ""` falls back to the chart `appVersion` (`1.0.0-SNAPSHOT`) — set `image.tag`
+  explicitly to whatever you built/pushed (`dev` for kind-loaded local images).
+- With the HPA enabled, Helm owns `spec.replicas` in the template while the HPA owns the
+  scale subresource: subsequent `helm upgrade`s can conflict — use `--force-conflicts`
+  (server-side apply) or let the HPA own replicas via your GitOps tooling.
+- Same manifest gotchas as kustomize: writable `/tmp` emptyDir (Tomcat), Kafka Service
+  must expose 9093 for KRaft controller RPC.
+
+Verified 2026-12-14: `helm lint` + renders clean (default & dev values); kind install →
+rollout → health UP → flagged transaction BLOCK with rows in the in-cluster Postgres
+(18 rule definitions incl. declarative seeds).
+
 ## Production notes
 
 - **Image**: build and push `fraud-engine:<tag>` from `./Dockerfile` with your CI

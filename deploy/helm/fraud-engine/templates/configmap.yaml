@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "fraud-engine.fullname" . }}-config
+  labels:
+    {{- include "fraud-engine.labels" . | nindent 4 }}
+data:
+  SPRING_PROFILES_ACTIVE: {{ .Values.config.springProfilesActive | quote }}
+  DB_URL: {{ .Values.config.db.url | quote }}
+  DB_USERNAME: {{ .Values.config.db.username | quote }}
+  KAFKA_BOOTSTRAP_SERVERS: {{ .Values.config.kafkaBootstrapServers | quote }}
+  JAVA_TOOL_OPTIONS: {{ .Values.config.javaToolOptions | quote }}
+  FRAUD_RATE_LIMIT_RPS: {{ .Values.config.rateLimitRps | quote }}
+  DB_POOL_MAX: {{ .Values.config.dbPoolMax | quote }}
+  {{- range $k, $v := .Values.config.extraEnv }}
+  {{ $k }}: {{ $v | quote }}
+  {{- end }}
