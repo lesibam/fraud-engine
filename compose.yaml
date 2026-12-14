@@ -117,6 +117,9 @@ services:
       # (containerised secure mode needs KC_HOSTNAME_URL + matching issuer-uri).
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-local,docker}
       DB_PASSWORD: ${DB_PASSWORD:-fraud}
+      # Per-IP fixed-window rate limit for /api/v1/**; raise above expected client
+      # aggregate rate in load tests (single-IP k6 saturates the 200/s default post-QA-D7).
+      FRAUD_RATE_LIMIT_RPS: ${FRAUD_RATE_LIMIT_RPS:-200}
       DB_URL: jdbc:postgresql://postgres:5432/fraud
       KAFKA_BOOTSTRAP_SERVERS: kafka:19094
       # Container-to-container: internal Ollama port via service DNS (only when the
