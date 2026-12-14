@@ -14,7 +14,7 @@ permissions:
 jobs:
   dependency-check:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -29,7 +29,8 @@ jobs:
       - name: OWASP dependency-check (report only, never fails the run)
         continue-on-error: true
         # -s: same Google mirror of Maven Central as ci.yml (repo.maven.apache.org 429s).
-        # -Psecurity-scan: pins dependency-check-maven 12.1.0 with failBuildOnCVSS=11 in pom.xml.
+        # -Psecurity-scan: pins dependency-check-maven 12.2.2 with failBuildOnCVSS=11 in pom.xml.
+        # (12.1.0's NVD update looped on an oversized reference URL and timed out at 30m — run 49228229901.)
         run: ./mvnw --batch-mode --no-transfer-progress -s .github/maven-settings.xml -Psecurity-scan org.owasp:dependency-check-maven:check
 
       - name: Upload dependency-check report
