@@ -22,12 +22,6 @@ public record FraudEngineProperties(
         if (suppression == null) suppression = new Suppression(Duration.ofMinutes(60));
     }
 
-    /** Back-compat constructor (pre-AUD-06 call sites/tests): suppression defaults apply. */
-    public FraudEngineProperties(Decision decision, String onRuleError, History history,
-                                 Registry registry, Retention retention) {
-        this(decision, onRuleError, history, registry, retention, null);
-    }
-
     /** AUD-06 alert suppression: repeat flags for the same (customer, rule) within the
      *  cooldown are not persisted again (evaluation + outbox still written). Zero disables. */
     public record Suppression(Duration cooldown) {

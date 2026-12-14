@@ -66,7 +66,7 @@ class SmallGapsTest {
                 "fail-open",
                 new com.druzod.fraud.engine.config.properties.FraudEngineProperties.History(Duration.ofDays(30), 1000),
                 new com.druzod.fraud.engine.config.properties.FraudEngineProperties.Registry(Duration.ofSeconds(30)),
-                new com.druzod.fraud.engine.config.properties.FraudEngineProperties.Retention(days));
+                new com.druzod.fraud.engine.config.properties.FraudEngineProperties.Retention(days), null);
     }
 
     @Test
