@@ -108,6 +108,7 @@ class PersistenceAdapterTest {
     @org.springframework.data.jpa.repository.config.EnableJpaRepositories(
             basePackages = "com.druzod.fraud.engine.adapter.out.persistence.repository")
     @Import({TransactionPersistenceAdapter.class, EvaluationPersistenceAdapter.class,
+            com.druzod.fraud.engine.adapter.out.persistence.adapter.EvaluationHitStatsCalculator.class,
             RuleDefinitionPersistenceAdapter.class, ProcessedEventPersistenceAdapter.class,
             OutcomePersistenceAdapter.class, AiConfigPersistenceAdapter.class, MlScorePersistenceAdapter.class})
     static class PersistenceTestApplication {

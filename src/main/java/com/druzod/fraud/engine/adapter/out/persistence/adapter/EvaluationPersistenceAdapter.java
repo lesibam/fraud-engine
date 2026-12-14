@@ -5,7 +5,6 @@ import com.druzod.fraud.engine.adapter.out.persistence.entity.RuleErrorEntity;
 import com.druzod.fraud.engine.adapter.out.persistence.mapper.PersistenceMapper;
 import com.druzod.fraud.engine.adapter.out.persistence.repository.EvaluationJpaRepository;
 import com.druzod.fraud.engine.adapter.out.persistence.repository.FraudFlagJpaRepository;
-import com.druzod.fraud.engine.adapter.out.persistence.repository.RuleDefinitionJpaRepository;
 import com.druzod.fraud.engine.adapter.out.persistence.repository.RuleErrorJpaRepository;
 import com.druzod.fraud.engine.domain.model.CustomerId;
 import com.druzod.fraud.engine.domain.model.Decision;
@@ -29,19 +28,16 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.TreeMap;
 import java.util.UUID;
 
 /**
@@ -55,12 +51,8 @@ import java.util.UUID;
  * to milliseconds so that truncation is lossless. A malformed cursor is rejected with
  * {@link IllegalArgumentException}.</p>
  *
- * <p><b>{@code hitStats} definition:</b> whether a rule was evaluated at all is not persisted when it
- * did not fire, so post-hoc <i>evaluated</i> is defined as the number of evaluations in the window
- * (every seeded rule is assumed to have been evaluated for each). <i>fired</i> counts all
- * {@code fraud_flag} rows for the rule in the window (shadow included), <i>errored</i> counts
- * {@code rule_error} rows, and {@code fireRate = fired / evaluated} (0 when evaluated is 0).
- * Every seeded rule appears in the result, plus any rule observed in flags/errors.</p>
+ * <p><b>{@code hitStats}:</b> computed by {@link EvaluationHitStatsCalculator} (AUD-05 extraction;
+ * definition documented there). Cursor encoding lives in {@link CursorCodec}.</p>
  *
  * <p><b>{@code summarise} definition:</b> aggregates over evaluations (by {@code evaluated_at}) for
  * the customer in {@code [now-window, now]}. {@code transactionCount} is the evaluation count,
@@ -75,8 +67,8 @@ public class EvaluationPersistenceAdapter implements EvaluationRepositoryPort {
     private final EvaluationJpaRepository evaluationRepository;
     private final FraudFlagJpaRepository flagRepository;
     private final RuleErrorJpaRepository errorRepository;
-    private final RuleDefinitionJpaRepository ruleDefinitionRepository;
     private final java.time.Duration suppressionCooldown;
+    private final EvaluationHitStatsCalculator hitStatsCalculator;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -84,14 +76,14 @@ public class EvaluationPersistenceAdapter implements EvaluationRepositoryPort {
     public EvaluationPersistenceAdapter(EvaluationJpaRepository evaluationRepository,
                                         FraudFlagJpaRepository flagRepository,
                                         RuleErrorJpaRepository errorRepository,
-                                        RuleDefinitionJpaRepository ruleDefinitionRepository,
                                         @org.springframework.beans.factory.annotation.Value("${fraud.engine.suppression.cooldown:PT60M}")
-                                        java.time.Duration suppressionCooldown) {
+                                        java.time.Duration suppressionCooldown,
+                                        EvaluationHitStatsCalculator hitStatsCalculator) {
         this.evaluationRepository = evaluationRepository;
         this.flagRepository = flagRepository;
         this.errorRepository = errorRepository;
-        this.ruleDefinitionRepository = ruleDefinitionRepository;
         this.suppressionCooldown = suppressionCooldown == null ? java.time.Duration.ofMinutes(60) : suppressionCooldown;
+        this.hitStatsCalculator = hitStatsCalculator;
     }
 
     /**
@@ -222,7 +214,7 @@ public class EvaluationPersistenceAdapter implements EvaluationRepositoryPort {
         if (query.to().isPresent()) {
             conditions.add("f.created_at < :to");
         }
-        Cursor cursor = query.cursor().map(EvaluationPersistenceAdapter::decodeCursor).orElse(null);
+        CursorCodec.Cursor cursor = query.cursor().map(CursorCodec::decode).orElse(null);
         if (cursor != null) {
             conditions.add("(f.created_at, f.id) < (:cursorAt, :cursorId)");
         }
@@ -273,7 +265,7 @@ public class EvaluationPersistenceAdapter implements EvaluationRepositoryPort {
         Optional<String> nextCursor = Optional.empty();
         if (hasMore && !items.isEmpty()) {
             var last = items.get(items.size() - 1);
-            nextCursor = Optional.of(encodeCursor(last.createdAt(), last.flagId()));
+            nextCursor = Optional.of(CursorCodec.encode(last.createdAt(), last.flagId()));
         }
         return new FlagPage(items, nextCursor, hasMore);
     }
@@ -352,83 +344,9 @@ public class EvaluationPersistenceAdapter implements EvaluationRepositoryPort {
     }
 
     @Override
-    @Transactional(readOnly = true)
-    @SuppressWarnings("unchecked")
     public Map<RuleId, RuleHitStats> hitStats(Duration window) {
-        var now = Instant.now();
-        var from = now.minus(window);
-
-        long evaluated = toLong(entityManager.createNativeQuery("""
-                        SELECT COUNT(*) FROM evaluation e
-                        WHERE e.evaluated_at >= :from AND e.evaluated_at <= :to
-                        """)
-                .setParameter("from", Timestamp.from(from))
-                .setParameter("to", Timestamp.from(now))
-                .getSingleResult());
-
-        var firedByRule = new TreeMap<String, Long>();
-        for (Object[] row : (List<Object[]>) entityManager.createNativeQuery("""
-                        SELECT f.rule_id, COUNT(*) FROM fraud_flag f
-                        JOIN evaluation e ON e.id = f.evaluation_id
-                        WHERE e.evaluated_at >= :from AND e.evaluated_at <= :to
-                        GROUP BY f.rule_id
-                        """)
-                .setParameter("from", Timestamp.from(from))
-                .setParameter("to", Timestamp.from(now))
-                .getResultList()) {
-            firedByRule.put((String) row[0], toLong(row[1]));
-        }
-
-        var erroredByRule = new TreeMap<String, Long>();
-        for (Object[] row : (List<Object[]>) entityManager.createNativeQuery("""
-                        SELECT r.rule_id, COUNT(*) FROM rule_error r
-                        JOIN evaluation e ON e.id = r.evaluation_id
-                        WHERE e.evaluated_at >= :from AND e.evaluated_at <= :to
-                        GROUP BY r.rule_id
-                        """)
-                .setParameter("from", Timestamp.from(from))
-                .setParameter("to", Timestamp.from(now))
-                .getResultList()) {
-            erroredByRule.put((String) row[0], toLong(row[1]));
-        }
-
-        var ruleIds = new TreeMap<String, Boolean>();
-        ruleDefinitionRepository.findAll().forEach(e -> ruleIds.put(e.getRuleId(), Boolean.TRUE));
-        firedByRule.keySet().forEach(id -> ruleIds.put(id, Boolean.TRUE));
-        erroredByRule.keySet().forEach(id -> ruleIds.put(id, Boolean.TRUE));
-
-        var result = new LinkedHashMap<RuleId, RuleHitStats>();
-        for (var ruleIdValue : ruleIds.keySet()) {
-            long fired = firedByRule.getOrDefault(ruleIdValue, 0L);
-            long errored = erroredByRule.getOrDefault(ruleIdValue, 0L);
-            double fireRate = evaluated == 0 ? 0.0 : (double) fired / (double) evaluated;
-            result.put(new RuleId(ruleIdValue), new RuleHitStats(new RuleId(ruleIdValue), evaluated, fired, errored, fireRate));
-        }
-        return result;
-    }
-
-    // --- cursor helpers ---
-
-    private record Cursor(Instant createdAt, UUID id) {
-    }
-
-    static String encodeCursor(Instant createdAt, UUID flagId) {
-        String raw = createdAt.toEpochMilli() + "|" + flagId;
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(raw.getBytes(StandardCharsets.UTF_8));
-    }
-
-    static Cursor decodeCursor(String cursor) {
-        try {
-            String raw = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8);
-            String[] parts = raw.split("\\|", -1);
-            if (parts.length != 2) {
-                throw new IllegalArgumentException("Invalid cursor");
-            }
-            long epochMilli = Long.parseLong(parts[0]);
-            return new Cursor(Instant.ofEpochMilli(epochMilli), UUID.fromString(parts[1]));
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("Invalid cursor: " + cursor, e);
-        }
+        // AUD-05: computation extracted to EvaluationHitStatsCalculator (AUD-04 adds caching there).
+        return hitStatsCalculator.hitStats(window);
     }
 
     // --- row conversion helpers ---
