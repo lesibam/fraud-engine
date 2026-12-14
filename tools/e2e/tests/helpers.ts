@@ -13,6 +13,13 @@ export interface EvaluationSeed {
   amount?: string;
   country?: string;
   externalId?: string;
+  merchantId?: string;
+  merchantCategoryCode?: string;
+  channel?: string;
+  occurredAt?: string;
+  deviceId?: string;
+  currency?: string;
+  category?: string;
 }
 
 /**
@@ -30,13 +37,14 @@ export async function postEvaluation(
       externalId,
       customerId: seed.customerId,
       amount: seed.amount || '100.0000',
-      currency: 'ZAR',
-      merchantId: 'MER-E2E',
-      merchantCategoryCode: '5812',
+      currency: seed.currency || 'ZAR',
+      merchantId: seed.merchantId || 'MER-E2E',
+      merchantCategoryCode: seed.merchantCategoryCode || '5812',
       country: seed.country || 'ZA',
-      channel: 'CARD_NOT_PRESENT',
-      category: 'ENTERTAINMENT',
-      occurredAt: new Date().toISOString(),
+      channel: seed.channel || 'CARD_NOT_PRESENT',
+      category: seed.category || 'ENTERTAINMENT',
+      deviceId: seed.deviceId,
+      occurredAt: seed.occurredAt || new Date().toISOString(),
     },
   });
   expectStatus200(res.status(), await res.text());

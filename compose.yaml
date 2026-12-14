@@ -11,6 +11,10 @@ name: fraud-engine
 services:
   postgres:
     image: postgres:17-alpine
+    # Parallel aggregate queries (rule hit-stats) allocate DSM segments; the default
+    # 64m /dev/shm exhausted under benchmark concurrency ("could not resize shared
+    # memory segment ... No space left on device", 2026-12-14).
+    shm_size: '256m'
     mem_limit: 256m
     memswap_limit: 256m
     cpus: "1.0"

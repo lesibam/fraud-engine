@@ -140,12 +140,12 @@ rules:
     all:
       - fact: channel
         op: eq
-        value: CARD_NOT_PRESENT
+        value: "CARD_NOT_PRESENT"
       - fact: amountVsMedian
         window: P30D
         op: gte
         param: multiplier
-        value: 3
+        value: "3"
 
   # TXN007 (partial): repeated large round amounts.
   - id: round-amount-high-value

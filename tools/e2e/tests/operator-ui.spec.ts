@@ -139,10 +139,15 @@ test('auth: secure mode shows login and starts PKCE flow', async ({ page }) => {
   expect(req.url()).toContain('client_id=fraud-ui');
 });
 
-test('rules panel renders a card per seeded rule with hit rates', async ({ page }) => {
+test('rules panel renders a card per seeded rule with hit rates', async ({ page, request }) => {
   await page.goto('/');
   const cards = page.locator('article.rule-card');
-  await expect(cards).toHaveCount(8, { timeout: 15_000 });
+  // Count derived from the API (8 code rules + declarative YAML rules) — not hard-coded.
+  const rulesRes = await request.get('/api/v1/rules');
+  expect(rulesRes.status()).toBe(200);
+  const seededCount = (await rulesRes.json()).length;
+  expect(seededCount).toBeGreaterThanOrEqual(8);
+  await expect(cards).toHaveCount(seededCount, { timeout: 15_000 });
   await expect(page.locator('article.rule-card', { hasText: 'blocklist' })).toBeVisible();
   await expect(page.locator('article.rule-card', { hasText: 'Hit rate' }).first()).toBeVisible();
   // Every card has an enable checkbox and an ACTIVE/SHADOW mode select.

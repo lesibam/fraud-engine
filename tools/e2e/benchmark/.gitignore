@@ -1,0 +1,4 @@
+# Regenerable outputs (python3 generate_benchmark.py); full_dataset.json + manifest.json are committed.
+financial_fraud_test_pack/scenarios.json
+financial_fraud_test_pack/*.csv
+financial_fraud_test_pack/fraud_benchmark.db
