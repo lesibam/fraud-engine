@@ -10,12 +10,22 @@ import java.util.Objects;
  * Scale is normalised to 4 in the constructor; currency is a 3-letter ISO-4217 code.
  */
 public record Money(BigDecimal amount, String currency) {
+
+    /** AUD-11: real ISO-4217 codes only (cached once; includes XXX). Length-only
+     *  validation previously accepted phantom codes like ZZZ. */
+    private static final java.util.Set<String> ISO_CURRENCIES = java.util.Currency.getAvailableCurrencies().stream()
+            .map(java.util.Currency::getCurrencyCode)
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+
     public Money {
         Objects.requireNonNull(amount, "amount");
         Objects.requireNonNull(currency, "currency");
         currency = currency.toUpperCase(Locale.ROOT);
         if (currency.length() != 3) {
             throw new IllegalArgumentException("currency must be a 3-letter ISO-4217 code");
+        }
+        if (!ISO_CURRENCIES.contains(currency)) {
+            throw new IllegalArgumentException("currency is not a valid ISO-4217 code: " + currency);
         }
         if (amount.signum() < 0) {
             throw new IllegalArgumentException("amount must not be negative");

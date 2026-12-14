@@ -23,6 +23,21 @@ class MoneyScaleTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    /** AUD-11: length-only validation accepted phantom codes; now ISO-checked. */
+    @Test
+    void nonIsoCurrencyRejected() {
+        assertThatThrownBy(() -> new Money(new BigDecimal("10"), "ZZZ"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("not a valid ISO-4217 code");
+        assertThatThrownBy(() -> new Money(new BigDecimal("10"), "ABC"))
+                .isInstanceOf(IllegalArgumentException.class);
+        // Real codes (incl. XXX "no currency") still accepted, case-insensitively.
+        org.assertj.core.api.Assertions.assertThatCode(() -> new Money(new BigDecimal("10"), "XXX"))
+                .doesNotThrowAnyException();
+        org.assertj.core.api.Assertions.assertThatCode(() -> assertEquals("ZAR",
+                new Money(new BigDecimal("10"), "zar").currency())).doesNotThrowAnyException();
+    }
+
     @Test
     void exactScaleAndTrailingZerosAccepted() {
         assertEquals(new BigDecimal("10.1234"), new Money(new BigDecimal("10.1234"), "zar").amount());
