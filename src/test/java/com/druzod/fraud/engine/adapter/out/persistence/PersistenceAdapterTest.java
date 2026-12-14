@@ -523,8 +523,8 @@ class PersistenceAdapterTest {
     void hitStatsCountsFiredErroredAndRateOverEvaluations() {
         seedAggregateFixture();
         var stats = evaluationRepository.hitStats(Duration.ofDays(1));
-        // all seeded rules present: 8 code rules + 2 declarative YAML rules (V9, disabled/SHADOW)
-        assertThat(stats).hasSize(10);
+        // all seeded rules present: 8 code rules + 10 declarative YAML rules (V9/V10, disabled/SHADOW)
+        assertThat(stats).hasSize(18);
         assertThat(stats.get(new RuleId("night-time-high-value")).fired()).isZero();
         assertThat(stats.get(new RuleId("high-value-new-merchant")).fired()).isZero();
         var velocity = stats.get(new RuleId("velocity-count"));
@@ -547,13 +547,18 @@ class PersistenceAdapterTest {
         assertThat(all).extracting(d -> d.ruleId().value()).containsExactlyInAnyOrder(
                 "amount-threshold", "velocity-count", "velocity-amount", "impossible-travel",
                 "spending-spike", "new-merchant-high-value", "blocklist", "structuring",
-                "night-time-high-value", "high-value-new-merchant");
+                "night-time-high-value", "high-value-new-merchant",
+                "unusual-transaction-time", "dormant-account-activity", "geographic-velocity",
+                "card-testing-indicator", "unusual-channel", "duplicate-transaction-indicator",
+                "card-not-present-anomaly", "round-amount-high-value");
         // code rules: enabled ACTIVE; declarative YAML rules (V9): disabled SHADOW until enabled
-        assertThat(all).filteredOn(d -> !d.ruleId().value().equals("night-time-high-value")
-                        && !d.ruleId().value().equals("high-value-new-merchant"))
+        var declarativeIds = java.util.Set.of("night-time-high-value", "high-value-new-merchant",
+                "unusual-transaction-time", "dormant-account-activity", "geographic-velocity",
+                "card-testing-indicator", "unusual-channel", "duplicate-transaction-indicator",
+                "card-not-present-anomaly", "round-amount-high-value");
+        assertThat(all).filteredOn(d -> !declarativeIds.contains(d.ruleId().value()))
                 .allMatch(d -> d.version() == 1 && d.enabled() && d.mode() == RuleMode.ACTIVE);
-        assertThat(all).filteredOn(d -> d.ruleId().value().equals("night-time-high-value")
-                        || d.ruleId().value().equals("high-value-new-merchant"))
+        assertThat(all).filteredOn(d -> declarativeIds.contains(d.ruleId().value()))
                 .allMatch(d -> d.version() == 1 && !d.enabled() && d.mode() == RuleMode.SHADOW);
 
         var amount = all.stream().filter(d -> d.ruleId().value().equals("amount-threshold")).findFirst().orElseThrow();

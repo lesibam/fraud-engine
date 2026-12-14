@@ -242,6 +242,10 @@ public final class DeclarativeRule implements FraudRule {
             case "countryChangedWithin" -> Optional.of(countryChangedWithin(leaf, ctx));
             case "structuringCount" -> Optional.of(BigDecimal.valueOf(structuringCount(leaf, ctx)));
             case "amountModulo" -> Optional.of(txn.amount().amount().remainder(optionDecimal(leaf, "modulo")));
+            case "channelChanged" -> Optional.of(history.previousTransaction()
+                    .map(prev -> !prev.channel().equals(txn.channel())).orElse(false));
+            case "duplicateAmountMerchantCount" -> Optional.of(BigDecimal.valueOf(
+                    duplicateAmountMerchantCount(leaf, ctx)));
             default -> Optional.empty();
         };
     }
@@ -312,5 +316,19 @@ public final class DeclarativeRule implements FraudRule {
                     "fact '" + leaf.fact() + "' requires option '" + key + "'");
         }
         return new BigDecimal(String.valueOf(raw).trim());
+    }
+
+    /** Prior txns in window with same merchant, amount and currency as the subject (TXN013 proxy). */
+    private long duplicateAmountMerchantCount(DeclarativeRuleSpec.Leaf leaf, RuleContext ctx) {
+        var txn = ctx.transaction();
+        long count = 0;
+        for (var t : ctx.history().within(leaf.window())) {
+            if (t.merchantId().equals(txn.merchantId())
+                    && t.amount().amount().compareTo(txn.amount().amount()) == 0
+                    && t.amount().currency().equalsIgnoreCase(txn.amount().currency())) {
+                count++;
+            }
+        }
+        return count;
     }
 }

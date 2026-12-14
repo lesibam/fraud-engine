@@ -89,11 +89,13 @@ public record DeclarativeRuleSpec(
             "merchantCategoryCode", "channel", "category", "customerId",
             "hourUtc", "merchantKnown", "hasHistory", "recentCount", "historyCount",
             "recentSum", "amountVsMedian", "minutesSincePrevious", "countryChangedWithin",
-            "habitualHour", "distinctCountries", "structuringCount", "amountModulo");
+            "habitualHour", "distinctCountries", "structuringCount", "amountModulo",
+            "channelChanged", "duplicateAmountMerchantCount");
 
     /** Facts that are meaningless without a window (validation requires one). */
     private static final Set<String> WINDOWED_FACTS = Set.of(
-            "recentCount", "historyCount", "recentSum", "distinctCountries", "countryChangedWithin");
+            "recentCount", "historyCount", "recentSum", "distinctCountries", "countryChangedWithin",
+            "duplicateAmountMerchantCount");
 
     /** Parses one rule map (as loaded from YAML) into a validated spec. */
     public static DeclarativeRuleSpec fromMap(Map<String, Object> map) {

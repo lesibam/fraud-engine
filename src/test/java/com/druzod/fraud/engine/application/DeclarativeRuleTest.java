@@ -168,6 +168,60 @@ class DeclarativeRuleTest {
         assertInstanceOf(RuleOutcome.NotFired.class, rule.evaluate(ctx(calm, prior, Map.of())));
     }
 
+
+    @Test
+    void channelChangedAndDuplicateAmountMerchantFacts() {
+        var channelRule = rule(Map.of(
+                "id", "unusual-channel", "severity", "LOW", "score", 20, "message", "channel changed",
+                "signals", List.of("LAST_LOCATION"),
+                "all", List.of(
+                        Map.of("fact", "hasHistory", "op", "isTrue"),
+                        Map.of("fact", "channelChanged", "op", "isTrue"))));
+        var priorCard = txnAt("10.00", "MER-1", "ZA", "2026-12-13T10:00:00Z", Channel.CARD_PRESENT);
+        var online = txnAt("10.00", "MER-1", "ZA", "2026-12-13T10:05:00Z", Channel.ONLINE_TRANSFER);
+        var sameChannel = txnAt("10.00", "MER-1", "ZA", "2026-12-13T10:05:00Z", Channel.CARD_PRESENT);
+        assertTrue(fired(channelRule.evaluate(ctx(online, List.of(priorCard), Map.of()))));
+        assertInstanceOf(RuleOutcome.NotFired.class,
+                channelRule.evaluate(ctx(sameChannel, List.of(priorCard), Map.of())));
+
+        var dupRule = rule(Map.of(
+                "id", "duplicate-transaction-indicator", "severity", "HIGH", "score", 40, "message", "dup",
+                "signals", List.of("RECENT_TRANSACTIONS"),
+                "all", List.of(Map.of("fact", "duplicateAmountMerchantCount", "window", "PT5M",
+                        "op", "gte", "value", 1))));
+        var first = txnAt("250.00", "MER-DUP", "ZA", "2026-12-13T10:00:00Z", Channel.CARD_PRESENT);
+        var second = txnAt("250.00", "MER-DUP", "ZA", "2026-12-13T10:02:00Z", Channel.CARD_PRESENT);
+        var differentAmount = txnAt("251.00", "MER-DUP", "ZA", "2026-12-13T10:02:00Z", Channel.CARD_PRESENT);
+        assertTrue(fired(dupRule.evaluate(ctx(second, List.of(first), Map.of()))));
+        assertInstanceOf(RuleOutcome.NotFired.class,
+                dupRule.evaluate(ctx(differentAmount, List.of(first), Map.of())));
+    }
+
+    @Test
+    void habitualHourFactUsesPriorHours() {
+        var rule = rule(Map.of(
+                "id", "unusual-transaction-time", "severity", "LOW", "score", 15, "message", "odd hour",
+                "signals", List.of("BASELINE_STATS"),
+                "all", List.of(
+                        Map.of("fact", "hasHistory", "op", "isTrue"),
+                        Map.of("fact", "habitualHour", "op", "isFalse"))));
+        var prior = List.of(
+                txn("10.00", "ZAR", "MER-1", "ZA", "2026-12-10T10:00:00Z"),
+                txn("10.00", "ZAR", "MER-1", "ZA", "2026-12-11T10:00:00Z"));
+        var night = txn("10.00", "ZAR", "MER-1", "ZA", "2026-12-13T02:00:00Z");
+        var morning = txn("10.00", "ZAR", "MER-1", "ZA", "2026-12-13T10:00:00Z");
+        assertTrue(fired(rule.evaluate(ctx(night, prior, Map.of()))));
+        assertInstanceOf(RuleOutcome.NotFired.class, rule.evaluate(ctx(morning, prior, Map.of())));
+    }
+
+    private static Transaction txnAt(String amount, String merchant, String country,
+                                     String occurredAt, Channel channel) {
+        return new Transaction(new TransactionId(UUID.randomUUID()), "EXT-" + UUID.randomUUID(),
+                new CustomerId("CUST-1"), new Money(new BigDecimal(amount), "ZAR"),
+                new MerchantId(merchant), "5812", new CountryCode(country),
+                channel, "dev-1", TransactionCategory.ENTERTAINMENT, Instant.parse(occurredAt));
+    }
+
     @Test
     void invalidSpecsFailFastAtLoad() {
         var unknownFact = Map.of("id", "x", "severity", "LOW", "score", 1, "message", "m",

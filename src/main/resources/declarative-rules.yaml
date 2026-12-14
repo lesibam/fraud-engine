@@ -41,3 +41,130 @@ rules:
         param: minAmount
         value: 5000
         currency: ZAR
+
+  # --- Catalogue adoption set (2026-12-14 gap analysis, docs/RULE_CATALOGUE_GAP_ANALYSIS.md) ---
+  # All seeded disabled/SHADOW (V10): enable via admin API only after shadow measurement.
+
+  # TXN005/BEH: transaction outside the customer's habitual hours.
+  - id: unusual-transaction-time
+    version: 1
+    severity: LOW
+    score: 15
+    message: "Transaction outside the customer's habitual activity hours."
+    signals: [BASELINE_STATS]
+    all:
+      - fact: hasHistory
+        op: isTrue
+      - fact: habitualHour
+        op: isFalse
+
+  # AML003/BEH006: significant activity after a prolonged gap (bounded by the 30d lookback).
+  - id: dormant-account-activity
+    version: 1
+    severity: LOW
+    score: 25
+    message: "Significant transaction after prolonged inactivity."
+    signals: [RECENT_TRANSACTIONS]
+    all:
+      - fact: hasHistory
+        op: isTrue
+      - fact: minutesSincePrevious
+        op: gte
+        param: minMinutes
+        value: 20160           # 14 days; bounded by fraud.engine.history.max-lookback (P30D)
+
+  # GEO006: several distinct countries inside one hour.
+  - id: geographic-velocity
+    version: 1
+    severity: HIGH
+    score: 40
+    message: "Transactions in 3+ distinct countries within one hour."
+    signals: [RECENT_TRANSACTIONS]
+    all:
+      - fact: distinctCountries
+        window: PT1H
+        op: gte
+        param: minCountries
+        value: 3
+
+  # PAY004 (proxy): burst of prior txns followed by a tiny-value txn (card testing).
+  - id: card-testing-indicator
+    version: 1
+    severity: HIGH
+    score: 40
+    message: "Low-value transaction following a burst of recent transactions (possible card testing)."
+    signals: [RECENT_TRANSACTIONS]
+    all:
+      - fact: recentCount
+        window: PT10M
+        op: gte
+        value: 5
+      - fact: amount
+        op: lte
+        param: maxAmount
+        value: 10
+
+  # TXN009: channel differs from the customer's previous transaction channel.
+  - id: unusual-channel
+    version: 1
+    severity: LOW
+    score: 20
+    message: "Transaction channel differs from the customer's previous channel."
+    signals: [LAST_LOCATION]
+    all:
+      - fact: hasHistory
+        op: isTrue
+      - fact: channelChanged
+        op: isTrue
+
+  # TXN013 (proxy): same merchant+amount+currency repeated inside 5 minutes.
+  - id: duplicate-transaction-indicator
+    version: 1
+    severity: HIGH
+    score: 40
+    message: "Same merchant and amount repeated within 5 minutes (possible duplicate submission)."
+    signals: [RECENT_TRANSACTIONS]
+    all:
+      - fact: duplicateAmountMerchantCount
+        window: PT5M
+        op: gte
+        value: 1
+
+  # PAY001 (proxy): card-not-present at an unusual amount vs the customer's median.
+  - id: card-not-present-anomaly
+    version: 1
+    severity: MEDIUM
+    score: 30
+    message: "Card-not-present transaction at an amount well above the customer's median."
+    signals: [BASELINE_STATS]
+    all:
+      - fact: channel
+        op: eq
+        value: CARD_NOT_PRESENT
+      - fact: amountVsMedian
+        window: P30D
+        op: gte
+        param: multiplier
+        value: 3
+
+  # TXN007 (partial): repeated large round amounts.
+  - id: round-amount-high-value
+    version: 1
+    severity: LOW
+    score: 15
+    message: "Large round-amount transaction following other recent transactions."
+    signals: [RECENT_TRANSACTIONS]
+    all:
+      - fact: amount
+        op: gte
+        param: minAmount
+        value: 10000
+        currency: ZAR
+      - fact: amountModulo
+        modulo: 1000
+        op: eq
+        value: 0
+      - fact: recentCount
+        window: PT24H
+        op: gte
+        value: 2

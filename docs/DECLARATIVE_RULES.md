@@ -56,6 +56,8 @@ rules:
 | `distinctCountries` | int | Distinct countries in `window` |
 | `structuringCount` | int | Prior txns in `window` with amount in `[threshold×(1−bandPercent/100), threshold)` (options: `threshold`, `bandPercent`) |
 | `amountModulo` | decimal | Amount remainder modulo option `modulo` (e.g. round-amount detection) |
+| `channelChanged` | bool | Channel differs from the previous transaction's channel |
+| `duplicateAmountMerchantCount` | int | Prior txns in `window` with same merchant + amount + currency as the subject |
 
 Unavailable facts (no history, currency mismatch, missing window value) make the leaf
 **not pass** — the declarative equivalent of a code rule's `NotFired` on insufficient
