@@ -3,10 +3,18 @@ import { postEvaluation, uniqueCustomer } from './helpers';
 
 test('keyset pagination traverses all flags for a customer exactly once', async ({ request }) => {
   const customerId = uniqueCustomer('API-PAGE');
-  // Five flagged evaluations (amount-threshold each, plus velocity as history builds).
-  for (let i = 0; i < 5; i++) {
-    await postEvaluation(request, { customerId, amount: '30000.0000', country: 'ZA' });
-  }
+  // Flagged evaluations spanning four DISTINCT rules. (AUD-06 changed this test's
+  // original generator — five identical amount-threshold evals — because repeat
+  // flags for the same (customer, rule) are now suppressed for 60 min at
+  // persistence; distinct rules keep >=4 persisted flags so limit=2 pagination
+  // still exercises the cursor across multiple pages.)
+  const at = (min: number) => new Date(Date.UTC(2026, 11, 14, 12, min, 0)).toISOString();
+  await postEvaluation(request, { customerId, amount: '30000.0000', country: 'ZA', occurredAt: at(0) }); // amount-threshold
+  await postEvaluation(request, { customerId, amount: '24000.0000', country: 'ZA', occurredAt: at(1) }); // velocity-amount (54k/1h)
+  await postEvaluation(request, { customerId, amount: '24000.0000', country: 'ZA', occurredAt: at(2) }); // structuring build-up
+  await postEvaluation(request, { customerId, amount: '24000.0000', country: 'ZA', occurredAt: at(3) }); // structuring build-up
+  await postEvaluation(request, { customerId, amount: '24000.0000', country: 'ZA', occurredAt: at(4) }); // structuring fires
+  await postEvaluation(request, { customerId, amount: '100.0000', country: 'KP', occurredAt: at(5) }); // blocklist
 
   const seenIds: string[] = [];
   let cursor: string | undefined;
@@ -35,7 +43,8 @@ test('keyset pagination traverses all flags for a customer exactly once', async 
     if (pages > 20) throw new Error('pagination did not terminate');
   }
 
-  expect(seenIds.length).toBeGreaterThanOrEqual(5);
+  expect(seenIds.length).toBeGreaterThanOrEqual(4);
+  expect(pages).toBeGreaterThanOrEqual(2); // cursor genuinely exercised (limit=2)
   expect(new Set(seenIds).size).toBe(seenIds.length); // no repeats across pages
 });
 
