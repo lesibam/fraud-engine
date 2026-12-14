@@ -52,16 +52,49 @@ public class SpringAiAnalystAssistant implements AnalystAssistantPort {
     private final AiConfigurationProvider aiProvider;
     private final tools.jackson.databind.ObjectMapper objectMapper;
     private final String provider;
+    private final java.time.Duration timeout;
+    private final java.util.concurrent.ExecutorService executor =
+            java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
     private volatile ChatClient chatClient;
 
     public SpringAiAnalystAssistant(ApplicationContext applicationContext,
                                     AiConfigurationProvider aiProvider,
                                     tools.jackson.databind.ObjectMapper objectMapper,
-                                    @Value("${fraud.ai.analyst.provider:OLLAMA}") String provider) {
+                                    @Value("${fraud.ai.analyst.provider:OLLAMA}") String provider,
+                                    @Value("${fraud.ai.analyst.timeout:PT30S}") java.time.Duration timeout) {
         this.applicationContext = applicationContext;
         this.aiProvider = aiProvider;
         this.objectMapper = objectMapper;
         this.provider = provider == null ? "OLLAMA" : provider.trim().toUpperCase(Locale.ROOT);
+        this.timeout = timeout == null || timeout.isZero() || timeout.isNegative()
+                ? java.time.Duration.ofSeconds(30) : timeout;
+    }
+
+    /**
+     * AUD-03: run {@code call} under the overall analyst deadline. On expiry the future
+     * is cancelled (interrupt) and {@link com.druzod.fraud.engine.application.engine.AnalystTimeoutException}
+     * is thrown — the REST layer maps it to a prompt 503 instead of hanging on provider
+     * retries. Runtime failures from the call propagate unwrapped.
+     */
+    <T> T callWithDeadline(java.util.concurrent.Callable<T> call) {
+        var future = executor.submit(call);
+        try {
+            return future.get(timeout.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (java.util.concurrent.TimeoutException e) {
+            future.cancel(true);
+            throw new com.druzod.fraud.engine.application.engine.AnalystTimeoutException(
+                    "analyst provider timed out after " + timeout);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            future.cancel(true);
+            throw new IllegalStateException("interrupted waiting for analyst provider", e);
+        } catch (java.util.concurrent.ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof RuntimeException re) {
+                throw re;
+            }
+            throw new IllegalStateException("analyst provider call failed", cause);
+        }
     }
 
     private ChatClient client() {
@@ -89,6 +122,11 @@ public class SpringAiAnalystAssistant implements AnalystAssistantPort {
 
     @Override
     public Optional<FraudCaseSummary> summarize(Evaluation evaluation) {
+        // AUD-03: structured call + plain-text fallback share one overall deadline.
+        return callWithDeadline(() -> doSummarize(evaluation));
+    }
+
+    private Optional<FraudCaseSummary> doSummarize(Evaluation evaluation) {
         if (!aiProvider.snapshot().analystEnabled()) {
             return Optional.empty();
         }

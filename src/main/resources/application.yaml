@@ -135,6 +135,9 @@ fraud:
     analyst:
       enabled: false
       provider: ${FRAUD_AI_PROVIDER:OLLAMA}
+      # AUD-03: overall deadline for one summarize() (structured call + plain-text
+      # fallback share it); on expiry the request fails promptly with 503.
+      timeout: ${FRAUD_ANALYST_TIMEOUT:PT30S}
       model: ${FRAUD_AI_MODEL:}
       temperature: 0.1
       max-tokens: 1500

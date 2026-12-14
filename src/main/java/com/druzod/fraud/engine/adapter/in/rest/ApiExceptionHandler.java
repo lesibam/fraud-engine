@@ -113,7 +113,6 @@ public class ApiExceptionHandler {
         return problem;
     }
 
-    /** Analyst-assistant provider failures (Stage 6): the fraud engine itself is unaffected. */
     /**
      * QA-D2: an invalid pagination cursor surfaces from the persistence adapter as an
      * {@link IllegalArgumentException}("Invalid cursor..."), but the JPA layer wraps it in
@@ -174,6 +173,17 @@ public class ApiExceptionHandler {
         return problem;
     }
 
+    /** AUD-03: analyst provider exceeded its deadline → prompt 503 (not a 502 retry path). */
+    @ExceptionHandler(com.druzod.fraud.engine.application.engine.AnalystTimeoutException.class)
+    public ProblemDetail handleAnalystTimeout(
+            com.druzod.fraud.engine.application.engine.AnalystTimeoutException ex) {
+        ProblemDetail problem = problem(HttpStatus.SERVICE_UNAVAILABLE,
+                ex.getMessage() == null ? "Analyst assistant timed out" : ex.getMessage());
+        problem.setTitle("Analyst assistant unavailable");
+        return problem;
+    }
+
+    // Analyst-assistant provider failures (Stage 6): the fraud engine itself is unaffected.
     @ExceptionHandler(IllegalStateException.class)
     public ProblemDetail handleBadGateway(IllegalStateException ex) {
         log.warn("downstream AI provider failure: {}", ex.toString());
