@@ -89,6 +89,19 @@ is a pattern.
 **Everyday example:** a business that genuinely invoices R24,000 repeatedly will
 trip this — again, points first, human judgement after.
 
+## How the points add up (policy, AUD-06)
+
+- **Lone weak signals allow.** A burst of small payments (velocity-count, 25 points)
+  or a first big purchase at a new shop (new-merchant, 20 points) on their own stay
+  under the 30-point review line and are **allowed**. That is deliberate: either
+  pattern alone is common in honest behaviour (busy shopping days, new stores), so
+  the system waits for corroboration — a second signal, a big amount, a blocklist
+  hit — before asking a human to look.
+- **No repeat nagging.** Once a check has flagged a customer, the same check does
+  not raise a fresh alert for the same customer again within one hour (configurable
+  cooldown). The payment is still evaluated and recorded; only the duplicate alert
+  is suppressed, so a burst produces one alert, not fifty.
+
 ## Putting it together: one story
 
 Mrs Dlamini buys groceries for R480 (**nothing fires → Allow**, silently).

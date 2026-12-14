@@ -79,7 +79,8 @@ exception (AUD-02): an ACTIVE `blocklist` hit is a mandatory control and forces
 **blocked** regardless of points (configurable via
 `fraud.engine.decision.mandatory-block-rule-ids`). Lone weak signals below 30 points
 (velocity bursts, first-time-merchant) therefore allow on their own — deliberate
-policy, documented in `docs/rules-guide.md` (AUD-06). Points are
+policy, documented in `docs/rules-guide.md` (AUD-06). Repeat alerts for the same
+customer+rule are suppressed for one hour by default (AUD-06 cooldown). Points are
 not a verdict — most reviews end with the payment going through, and every decision can
 be explained rule-by-rule. New or retuned rules run in **shadow mode** first (they record
 what they *would* have done without affecting payments) until their real-world false-alarm

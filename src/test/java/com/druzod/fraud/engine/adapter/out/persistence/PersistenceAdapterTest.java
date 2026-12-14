@@ -78,7 +78,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DataJpaTest(properties = {
         "spring.flyway.enabled=true",
         "spring.flyway.locations=classpath:db/migration",
-        "spring.jpa.hibernate.ddl-auto=validate"
+        "spring.jpa.hibernate.ddl-auto=validate",
+        // AUD-06: this class pins raw persistence/aggregate semantics; suppression is
+        // covered by SuppressionPersistenceTest with the PT60M default.
+        "fraud.engine.suppression.cooldown=PT0S"
 })
 @TestPropertySource(properties = "spring.sql.init.mode=never")
 class PersistenceAdapterTest {

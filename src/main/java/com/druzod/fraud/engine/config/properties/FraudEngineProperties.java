@@ -10,7 +10,8 @@ public record FraudEngineProperties(
         String onRuleError,
         History history,
         Registry registry,
-        Retention retention
+        Retention retention,
+        Suppression suppression
 ) {
     public FraudEngineProperties {
         if (decision == null) decision = new Decision(30, 70);
@@ -18,6 +19,21 @@ public record FraudEngineProperties(
         if (history == null) history = new History(Duration.ofDays(30), 1000);
         if (registry == null) registry = new Registry(Duration.ofSeconds(30));
         if (retention == null) retention = new Retention(365);
+        if (suppression == null) suppression = new Suppression(Duration.ofMinutes(60));
+    }
+
+    /** Back-compat constructor (pre-AUD-06 call sites/tests): suppression defaults apply. */
+    public FraudEngineProperties(Decision decision, String onRuleError, History history,
+                                 Registry registry, Retention retention) {
+        this(decision, onRuleError, history, registry, retention, null);
+    }
+
+    /** AUD-06 alert suppression: repeat flags for the same (customer, rule) within the
+     *  cooldown are not persisted again (evaluation + outbox still written). Zero disables. */
+    public record Suppression(Duration cooldown) {
+        public Suppression {
+            if (cooldown == null) cooldown = Duration.ofMinutes(60);
+        }
     }
 
     /** Data retention: transactions (with their evaluations/flags via cascade) older than this are pruned nightly. 0 disables. */

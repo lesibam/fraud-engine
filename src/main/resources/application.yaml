@@ -151,6 +151,10 @@ fraud:
       mandatory-block-rule-ids:
         - blocklist
     on-rule-error: fail-open
+    suppression:
+      # AUD-06: per-(customer, rule) alert cooldown; repeat flags within the window
+      # are not persisted again (evaluation still recorded). PT0S disables.
+      cooldown: ${FRAUD_SUPPRESSION_COOLDOWN:PT60M}
     history:
       max-lookback: P30D
       max-transactions: 1000

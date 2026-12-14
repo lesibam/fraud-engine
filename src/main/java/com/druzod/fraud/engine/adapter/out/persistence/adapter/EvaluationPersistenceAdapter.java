@@ -76,6 +76,7 @@ public class EvaluationPersistenceAdapter implements EvaluationRepositoryPort {
     private final FraudFlagJpaRepository flagRepository;
     private final RuleErrorJpaRepository errorRepository;
     private final RuleDefinitionJpaRepository ruleDefinitionRepository;
+    private final java.time.Duration suppressionCooldown;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -83,11 +84,36 @@ public class EvaluationPersistenceAdapter implements EvaluationRepositoryPort {
     public EvaluationPersistenceAdapter(EvaluationJpaRepository evaluationRepository,
                                         FraudFlagJpaRepository flagRepository,
                                         RuleErrorJpaRepository errorRepository,
-                                        RuleDefinitionJpaRepository ruleDefinitionRepository) {
+                                        RuleDefinitionJpaRepository ruleDefinitionRepository,
+                                        @org.springframework.beans.factory.annotation.Value("${fraud.engine.suppression.cooldown:PT60M}")
+                                        java.time.Duration suppressionCooldown) {
         this.evaluationRepository = evaluationRepository;
         this.flagRepository = flagRepository;
         this.errorRepository = errorRepository;
         this.ruleDefinitionRepository = ruleDefinitionRepository;
+        this.suppressionCooldown = suppressionCooldown == null ? java.time.Duration.ofMinutes(60) : suppressionCooldown;
+    }
+
+    /**
+     * AUD-06: true when the same (customer, rule) already flagged within the cooldown
+     * window — the repeat flag row is suppressed (evaluation + outbox still persist;
+     * the relay reloads flags from DB, so suppressed flags never reach consumers).
+     */
+    private boolean isSuppressed(String customerId, String ruleId, Instant now) {
+        if (suppressionCooldown.isZero() || suppressionCooldown.isNegative()) {
+            return false;
+        }
+        Object recent = entityManager.createNativeQuery("""
+                        SELECT EXISTS(
+                            SELECT 1 FROM fraud_flag
+                            WHERE customer_id = ? AND rule_id = ? AND created_at >= ?
+                        )
+                        """)
+                .setParameter(1, customerId)
+                .setParameter(2, ruleId)
+                .setParameter(3, Timestamp.from(now.minus(suppressionCooldown)))
+                .getSingleResult();
+        return Boolean.TRUE.equals(recent);
     }
 
     /**
@@ -118,6 +144,9 @@ public class EvaluationPersistenceAdapter implements EvaluationRepositoryPort {
         }
         var now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
         for (var flag : evaluation.flags()) {
+            if (isSuppressed(evaluation.customerId().value(), flag.ruleId().value(), now)) {
+                continue; // AUD-06 cooldown: evaluation/outbox still recorded, no repeat alert row
+            }
             flagRepository.save(new FraudFlagEntity(com.github.f4b6a3.uuid.UuidCreator.getTimeOrderedEpoch(), evaluation.id().value(),
                     evaluation.transactionId().value(), evaluation.customerId().value(), flag.ruleId().value(),
                     flag.ruleVersion(), flag.severity(), flag.score(), flag.reason(),
