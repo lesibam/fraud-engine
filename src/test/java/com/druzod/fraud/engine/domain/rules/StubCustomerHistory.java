@@ -48,10 +48,13 @@ final class StubCustomerHistory implements CustomerHistory {
     @Override public long countWithin(Duration window) { return within(window).size(); }
 
     @Override public Money sumWithin(Duration window) {
-        List<Transaction> inWindow = within(window);
-        if (inWindow.isEmpty()) return new Money(BigDecimal.ZERO, fallbackCurrency);
-        return inWindow.stream().map(Transaction::amount)
-                .reduce((a, b) -> a.plus(b)).orElseThrow();
+        // Mirrors SnapshotCustomerHistory (AUD-01): sum the fallback (snapshot)
+        // currency only; other currencies are skipped, never an error.
+        return within(window).stream()
+                .map(Transaction::amount)
+                .filter(m -> m.currency().equals(fallbackCurrency))
+                .reduce((a, b) -> a.plus(b))
+                .orElseGet(() -> new Money(BigDecimal.ZERO, fallbackCurrency));
     }
 
     @Override public Optional<Transaction> previousTransaction() {

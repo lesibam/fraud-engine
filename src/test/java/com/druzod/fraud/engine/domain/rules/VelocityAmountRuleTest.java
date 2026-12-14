@@ -56,10 +56,23 @@ class VelocityAmountRuleTest {
         assertInstanceOf(RuleOutcome.NotFired.class, out);
     }
 
-    @Test void currencyMismatchThrows() {
-        var h = hist(historyTxn("100", "USD", NOW.minus(Duration.ofMinutes(10))));
-        assertThrows(IllegalArgumentException.class,
-                () -> rule.evaluate(ctx(subject("100", "ZAR"), params(), h)));
+    // AUD-01 (behaviour change, justified): mixed-currency history previously threw
+    // IllegalArgumentException on every evaluation (rule permanently Errored). Now
+    // only the subject currency is summed; other currencies are skipped.
+    @Test void mixedCurrencyHistorySumsSubjectCurrencyOnly() {
+        var h = new StubCustomerHistory(NOW, "ZAR", List.of(
+                historyTxn("40000", "USD", NOW.minus(Duration.ofMinutes(5))),
+                historyTxn("30000", "ZAR", NOW.minus(Duration.ofMinutes(10)))));
+        var out = rule.evaluate(ctx(subject("25000", "ZAR"), params(), h)); // 30000+25000=55000 > 50000 (USD excluded)
+        var fired = assertInstanceOf(RuleOutcome.Fired.class, out);
+        assertEquals("55000.0000", fired.evidence().get("total_amount"));
+    }
+
+    @Test void foreignCurrencyOnlyHistoryDoesNotThrowOrFire() {
+        var h = new StubCustomerHistory(NOW, "ZAR", List.of(
+                historyTxn("100", "USD", NOW.minus(Duration.ofMinutes(10)))));
+        var out = rule.evaluate(ctx(subject("100", "ZAR"), params(), h));
+        assertInstanceOf(RuleOutcome.NotFired.class, out);
     }
 
     @Test void malformedParamsThrow() {

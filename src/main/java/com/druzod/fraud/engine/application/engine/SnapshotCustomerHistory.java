@@ -59,13 +59,15 @@ public final class SnapshotCustomerHistory implements CustomerHistory {
 
     @Override
     public Money sumWithin(Duration window) {
+        // AUD-01: sum only the snapshot currency. Mixed-currency history must not
+        // error the calling rule forever (multi-currency customers are exactly the
+        // population velocity rules exist for); other currencies are simply not
+        // counted — no FX conversion is attempted or implied.
         BigDecimal total = BigDecimal.ZERO;
         for (Transaction t : within(window)) {
-            if (!t.amount().currency().equals(currency)) {
-                throw new IllegalArgumentException("currency mismatch in history: expected " + currency
-                        + " but got " + t.amount().currency());
+            if (t.amount().currency().equals(currency)) {
+                total = total.add(t.amount().amount());
             }
-            total = total.add(t.amount().amount());
         }
         return new Money(total, currency);
     }

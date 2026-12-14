@@ -21,7 +21,7 @@ public interface CustomerHistory {
 
     long countWithin(Duration window);
 
-    /** Sum of amounts within window. Callers must ensure a single currency; mismatch raises IllegalArgumentException. */
+    /** Sum of amounts within window in the snapshot currency only; other currencies are skipped (never converted, never an error — AUD-01). */
     Money sumWithin(Duration window);
 
     Optional<Transaction> previousTransaction();
