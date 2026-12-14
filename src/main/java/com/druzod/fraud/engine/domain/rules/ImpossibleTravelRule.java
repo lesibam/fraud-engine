@@ -16,8 +16,11 @@ import java.util.stream.Collectors;
 /**
  * Rule 4 — impossible-travel (CRITICAL, 45). Fires when the country changes from the
  * previous transaction and the elapsed event time is less than {@code minTravelTime}
- * (including zero/negative elapsed from overlapping events). Countries in
- * {@code exemptCountries} (either side) never fire.
+ * (including zero/negative elapsed from overlapping events).
+ *
+ * <p>AUD-07 (behaviour change): {@code exemptCountries} is a <em>regional zone</em> —
+ * the rule is exempt only when **both** endpoints are in the zone (e.g. ZA→LS). The
+ * previous either-side exemption made ZA→US unfireable; that blind spot is closed.
  */
 public final class ImpossibleTravelRule implements FraudRule {
 
@@ -41,7 +44,7 @@ public final class ImpossibleTravelRule implements FraudRule {
         var prev = previous.get();
         var txn = ctx.transaction();
 
-        if (exempt.contains(prev.country().value()) || exempt.contains(txn.country().value())) {
+        if (exempt.contains(prev.country().value()) && exempt.contains(txn.country().value())) {
             return new RuleOutcome.NotFired(ID, version());
         }
         if (prev.country().equals(txn.country())) {

@@ -48,16 +48,36 @@ class ImpossibleTravelRuleTest {
         assertInstanceOf(RuleOutcome.NotFired.class, out);
     }
 
-    @Test void exemptPreviousCountryDoesNotFire() {
+    // AUD-07 (behaviour change, justified): exemption now requires BOTH endpoints in
+    // the regional zone. ZA→FR previously never fired (either-side exemption).
+    @Test void exemptPreviousCountryAloneNowFires() {
         var h = StubCustomerHistory.of(NOW, historyTxn("10", "ZAR", "MER-1", "ZA", NOW.minus(Duration.ofMinutes(1))));
         var out = rule.evaluate(ctx(subject("10", "ZAR", "MER-1", "5812", "FR"), params(), h));
+        assertInstanceOf(RuleOutcome.Fired.class, out);
+    }
+
+    @Test void exemptCurrentCountryAloneNowFires() {
+        var h = StubCustomerHistory.of(NOW, historyTxn("10", "ZAR", "MER-1", "DE", NOW.minus(Duration.ofMinutes(1))));
+        var out = rule.evaluate(ctx(subject("10", "ZAR", "MER-1", "5812", "ZA"), params(), h));
+        assertInstanceOf(RuleOutcome.Fired.class, out);
+    }
+
+    @Test void zaToUsFastFires() {
+        var h = StubCustomerHistory.of(NOW, historyTxn("10", "ZAR", "MER-1", "ZA", NOW.minus(Duration.ofMinutes(30))));
+        var out = rule.evaluate(ctx(subject("10", "ZAR", "MER-1", "5812", "US"), params(), h));
+        assertInstanceOf(RuleOutcome.Fired.class, out);
+    }
+
+    @Test void zaToLsBothExemptStaysExempt() {
+        var h = StubCustomerHistory.of(NOW, historyTxn("10", "ZAR", "MER-1", "ZA", NOW.minus(Duration.ofMinutes(1))));
+        var out = rule.evaluate(ctx(subject("10", "ZAR", "MER-1", "5812", "LS"), params(), h));
         assertInstanceOf(RuleOutcome.NotFired.class, out);
     }
 
-    @Test void exemptCurrentCountryDoesNotFire() {
-        var h = StubCustomerHistory.of(NOW, historyTxn("10", "ZAR", "MER-1", "DE", NOW.minus(Duration.ofMinutes(1))));
+    @Test void gbToZaFastFires() {
+        var h = StubCustomerHistory.of(NOW, historyTxn("10", "ZAR", "MER-1", "GB", NOW.minus(Duration.ofMinutes(30))));
         var out = rule.evaluate(ctx(subject("10", "ZAR", "MER-1", "5812", "ZA"), params(), h));
-        assertInstanceOf(RuleOutcome.NotFired.class, out);
+        assertInstanceOf(RuleOutcome.Fired.class, out);
     }
 
     @Test void noPreviousTransactionNotFired() {
