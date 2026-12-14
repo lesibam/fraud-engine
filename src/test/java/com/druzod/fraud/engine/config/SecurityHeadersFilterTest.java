@@ -22,5 +22,9 @@ class SecurityHeadersFilterTest {
         assertThat(response.getHeaders("X-Frame-Options")).containsExactly("DENY");
         assertThat(response.getHeader("Referrer-Policy")).isEqualTo("no-referrer");
         assertThat(response.getHeaders("Cache-Control")).containsExactly("no-store");
+        // AUD-09: CSP present and strict (self-only scripts/styles, IdP connect allowed).
+        assertThat(response.getHeader("Content-Security-Policy"))
+                .contains("default-src 'self'").contains("script-src 'self'")
+                .contains("frame-ancestors 'none'");
     }
 }

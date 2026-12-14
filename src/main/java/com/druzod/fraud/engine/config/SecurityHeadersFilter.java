@@ -23,6 +23,13 @@ public class SecurityHeadersFilter extends OncePerRequestFilter {
         response.setHeader("X-Frame-Options", "DENY");
         response.setHeader("Referrer-Policy", "no-referrer");
         response.setHeader("Cache-Control", "no-store");
+        // AUD-09: strict CSP for the static UI (external scripts/styles only, verified).
+        // connect-src must include the IdP origin for the PKCE token exchange — extend
+        // for the deployed issuer (local dev Keycloak: localhost:18180).
+        response.setHeader("Content-Security-Policy",
+                "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+                        + "connect-src 'self' http://localhost:18180 http://127.0.0.1:18180; "
+                        + "frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
         filterChain.doFilter(request, response);
     }
 }
