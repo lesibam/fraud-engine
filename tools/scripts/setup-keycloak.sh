@@ -66,7 +66,10 @@ create_user() { # username password
 # Public browser client for the operator UI (Authorization Code + PKCE, no secret in the browser).
 curl -s -o /dev/null -w "ui-client:%{http_code}\n" -X POST "$KC/admin/realms/fraud/clients" \
   -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' \
-  -d '{"clientId":"fraud-ui","protocol":"openid-connect","enabled":true,"publicClient":true,"standardFlowEnabled":true,"directAccessGrantsEnabled":false,"serviceAccountsEnabled":false,"redirectUris":["http://localhost:11080/*","http://127.0.0.1:11080/*"],"webOrigins":["http://localhost:11080","http://127.0.0.1:11080"],"attributes":{"pkce.code.challenge.method":"S256"}}' || true
+  -d '{"clientId":"fraud-ui","protocol":"openid-connect","enabled":true,"publicClient":true,"standardFlowEnabled":true,"directAccessGrantsEnabled":false,"serviceAccountsEnabled":false,"redirectUris":["http://localhost:11080/*","http://127.0.0.1:11080/*","http://localhost:11082/*","http://127.0.0.1:11082/*"],"webOrigins":["http://localhost:11080","http://127.0.0.1:11080","http://localhost:11082","http://127.0.0.1:11082"],"attributes":{"pkce.code.challenge.method":"S256"}}' || true
+# NOTE: 11082 = host-jar secure-profile instance (see docs/qa/PRODUCTION_LITE_REPORT.md);
+# any other secure-instance origin must be registered here (redirectUris + webOrigins)
+# or the browser PKCE token exchange fails CORS / redirect validation.
 UI_CID=$(curl -s "$KC/admin/realms/fraud/clients?clientId=fraud-ui" -H "Authorization: Bearer $AT" | python3 -c "import json,sys; print(json.load(sys.stdin)[0]['id'])" 2>/dev/null || true)
 if [ -n "${UI_CID:-}" ]; then
   for S in "fraud:read" "fraud:write" "fraud:admin"; do
