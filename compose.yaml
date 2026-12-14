@@ -19,6 +19,10 @@ services:
       POSTGRES_DB: fraud
       POSTGRES_USER: fraud
       POSTGRES_PASSWORD: ${DB_PASSWORD:-fraud}
+      # Fresh volumes initialise pg_hba with scram-sha-256 (not trust). For the existing
+      # dev volume this was applied by editing pg_hba.conf + pg_reload_conf (2026-12-14):
+      # trust auth made the rotated password cosmetic on loopback connections.
+      POSTGRES_HOST_AUTH_METHOD: scram-sha-256
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-15432}:5432"
     volumes:

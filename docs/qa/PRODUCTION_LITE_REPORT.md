@@ -218,3 +218,5 @@ infrastructure. The two evidence gaps that most deserve early closure are the
 completed CVE scan (Item 4) and an SLA-backed load test on production-sized
 Postgres (Items 6–7 show the engine itself is no longer the bottleneck; the
 shared DB and relay/limiter sizing are).
+
+**Addendum (pg_hba)**: dev volume pg_hba was trust on local/loopback (any password accepted there); switched to scram-sha-256 + reload and POSTGRES_HOST_AUTH_METHOD in compose. Verified wrong-password rejection and app health.
