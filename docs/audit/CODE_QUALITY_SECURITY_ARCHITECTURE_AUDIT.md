@@ -208,3 +208,19 @@ production volumes, and the unfinished operational perimeter (HA data layer, rea
 central monitoring receivers, completed CVE scan, target-env secure-mode proof). Close
 §I Immediate + High, re-run the QA battery, and this verdict downgrades cleanly — the
 architecture will not need to change to get there.
+
+---
+
+## Addendum — Remediation outcome (2026-12-14, see REMEDIATION_REPORT.md)
+
+All HIGH/MEDIUM findings remediated except AUD-13 (CVE scan BLOCKED on NVD rate
+limiting without an API key — three evidenced attempts, no claim made).
+AUD-01/02/06/07 behaviour changes are intentional and documented (AUD-02
+mandatory-block, AUD-07 both-endpoints exemption, AUD-06 cooldown). Measured:
+`/rules` 1.29 s → ~25 ms cached; analyst dead-provider >5 min → 503 @ 30.1 s;
+benchmark FULL precision 1.00 / recall 0.50 / FPR 0 (450 evaluable).
+Re-score (same §B methodology): Code quality 74→**80**, Architecture 82→**84**,
+Security 76→**82**, Financial integrity 84→**88**, Fraud effectiveness 66→**74**,
+Database 80→**82**, API 82→**85**, Performance 62→**70** (scored for the first time on
+measured evidence), Testing 80→**84**, Maintainability 74→**80** (mean 74.0 → 81.6).
+Full per-finding evidence: `REMEDIATION_REPORT.md`; register: `REMEDIATION_REGISTER.md`.
