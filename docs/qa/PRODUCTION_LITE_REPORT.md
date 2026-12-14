@@ -90,8 +90,9 @@ Three real attempts, no report produced yet:
    returned **429** (no API key) → update aborted → H2 cascade errors → exit 1,
    no artifact (job "success" only via `continue-on-error`).
 3. **Local run, plugin 12.2.2**: NVD API repeatedly 429-retrying but progressing
-   (~280k/445,880 CVEs downloaded at last check); time-boxed — see final status in
-   the session summary. Fixes landed: 12.2.2 bump + 60-min timeout (`c01e0cc`).
+   (310,000/445,880 CVEs downloaded, 70%, over ~40 min); stopped at the time-box
+   before analysis — **no report produced**. Fixes landed: 12.2.2 bump + 60-min
+   timeout (`c01e0cc`).
 
 Disposition: **no HIGH/CRITICAL finding can be claimed or denied** — the scan has
 not completed. Production TODO: run with an NVD API key (`NVD_API_KEY` secret) or
