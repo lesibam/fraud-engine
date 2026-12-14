@@ -1,0 +1,27 @@
+# Example ingress (ingress-nginx + cert-manager). Adapt class/annotations/host for your cluster.
+# Semantics unchanged: this serves the operator UI + API; auth is enforced by the app
+# itself under the secure profile (bearer tokens), not by the ingress.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: fraud-engine
+  namespace: fraud-engine
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod   # <-- your issuer
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: ["fraud.example.internal"]                # <-- your hostname
+      secretName: fraud-engine-tls
+  rules:
+    - host: fraud.example.internal
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: fraud-engine
+                port:
+                  name: http

@@ -1,0 +1,64 @@
+# Kubernetes deployment
+
+Manifests live in `deploy/k8s/` (kustomize):
+
+- `base/` — the production shape: app Deployment (2 replicas, rolling updates,
+  probes, non-root, read-only rootfs, HPA 2–6, PDB, Ingress example, NetworkPolicy-ready
+  labels) + ConfigMap for non-secret env. **Expects managed/external PostgreSQL and Kafka**
+  reachable at the DNS names in the ConfigMap (`postgres:5432`, `kafka:9092`) — override
+  per environment. The real Secret is **never** committed (`secret.example.yaml` shows the
+  `kubectl create secret` command; keys must match the env vars the app consumes).
+- `overlays/dev-data/` — smoke-test overlay adding single-instance in-cluster Postgres
+  (StatefulSet, local-path PVC, scram auth) and single-node KRaft Kafka (RF=1) plus the
+  topic-init Job. **Not for production data** — mirrors Compose semantics for local parity.
+
+## Smoke-tested (kind, 2026-12-14)
+
+```bash
+kind create cluster --name fraud-lite
+kind load docker-image fraud-engine:dev --name fraud-lite   # or your registry image
+kubectl create namespace fraud-engine
+kubectl -n fraud-engine create secret generic fraud-engine-secret \
+  --from-literal=DB_PASSWORD=...                              # from your secret store / .env file
+kubectl apply -k deploy/k8s/overlays/dev-data
+kubectl -n fraud-engine rollout status deployment/fraud-engine
+kubectl -n fraud-engine port-forward svc/fraud-engine 11080:11080
+curl localhost:11080/actuator/health
+```
+
+Verified live: rollout succeeds (postgres ready, kafka-init Job completes, app Ready),
+health UP against in-cluster Postgres, a flagged transaction evaluates and persists.
+Kind teardown: `kind delete cluster --name fraud-lite`.
+
+Gotchas found during the smoke test (already fixed in these manifests):
+- Tomcat needs a writable `/tmp` with `readOnlyRootFilesystem: true` → `emptyDir` tmp volume.
+- Kafka Service must also expose port **9093** (KRaft controller RPC; quorum voters use `kafka:9093`).
+- On a 2-CPU kind node, smoke-sized requests are required (dev overlay patches app to 250m/768Mi).
+
+## Production notes
+
+- **Image**: build and push `fraud-engine:<tag>` from `./Dockerfile` with your CI
+  (this repo's CI deliberately does not publish images), then set `image:` in
+  `base/deployment.yaml` (or a prod overlay patch).
+- **Replicas vs partitions**: app instances share one Kafka consumer group; useful
+  consumer parallelism caps at the partition count (6). HPA max is 6 for that reason —
+  REST-only scaling beyond that still works but doesn't add consumer capacity.
+- **Config propagation**: rule/AI config changes reach all replicas within the 30 s
+  poller interval; evaluations record the ruleset version they used.
+- **Outbox**: multiple replicas relay disjoint batches via atomic row claiming
+  (`claimed_at` lease, V8), so flag publishing does not duplicate across replicas
+  (consumers should still dedupe on `evaluationId` for the crash window).
+- **Probes**: readiness = readinessState+db+outbox; liveness = livenessState;
+  startup probe fronts both. `terminationGracePeriodSeconds: 45` > the app's 30 s
+  graceful-shutdown budget.
+- **Resources**: limits match the measured JVM settings (`MaxRAMPercentage=55` +
+  explicit G1GC — see `base/configmap.yaml` rationale). Raise `DB_POOL_MAX` only with
+  Postgres `max_connections` headroom.
+- **Secure profile**: set `SPRING_PROFILES_ACTIVE=secure` (+ issuer/JWK env from
+  `application-secure.yaml`) in a prod overlay; create the Keycloak client/secret via
+  your secret store. The containerised secure mode needs a consistent issuer hostname
+  reachable from both browser and pods (see README production checklist).
+- **Data services in prod**: use managed HA PostgreSQL (with the app's `DB_URL` env) and
+  managed 3-broker Kafka RF≥3. Create the three topics (`fraud.transactions.categorized.v1`
+  ×6 partitions keyed by customerId, `.dlt`, `fraud.flags.raised.v1`) in the cluster —
+  auto-create is disabled in the app's producer/consumer config.

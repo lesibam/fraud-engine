@@ -1,0 +1,22 @@
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: fraud-engine
+  namespace: fraud-engine
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: fraud-engine
+  minReplicas: 2
+  # NOTE: replicas above the Kafka partition count (6 today) add REST capacity but
+  # no extra consumer parallelism — the group assigns ≤6 partitions. Raising
+  # partitions is a topic operation, not a deployment knob.
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 60

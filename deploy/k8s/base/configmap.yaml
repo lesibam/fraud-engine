@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fraud-engine-config
+  namespace: fraud-engine
+data:
+  # Base assumes in-cluster/managed Postgres + Kafka reachable at these DNS names.
+  # Override per environment (kustomize patch or kubectl set env).
+  SPRING_PROFILES_ACTIVE: "local"
+  DB_URL: "jdbc:postgresql://postgres:5432/fraud"
+  DB_USERNAME: "fraud"
+  KAFKA_BOOTSTRAP_SERVERS: "kafka:9092"
+  # Heap 55% of the memory limit + explicit G1GC: measured necessities — at 75% the
+  # container OOM-killed under load (metaspace starved), and the 2-CPU cap otherwise
+  # selects Serial GC. Limits in deployment.yaml must match (1280Mi).
+  JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=55.0 -XX:+UseG1GC"
+  # Per-IP rate limit on /api/v1/**. Must exceed aggregate client rate (a single-IP
+  # load test at 200 rps saturates here before the engine does).
+  FRAUD_RATE_LIMIT_RPS: "200"
+  # DB pool (Hikari). 10 default; raise with Postgres max_connections headroom.
+  DB_POOL_MAX: "10"
