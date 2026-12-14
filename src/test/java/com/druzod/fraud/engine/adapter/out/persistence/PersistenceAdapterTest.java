@@ -541,6 +541,16 @@ class PersistenceAdapterTest {
         assertThat(stats.get(new RuleId("structuring")).fired()).isZero();
         assertThat(stats.get(new RuleId("blocklist")).fired()).isZero();
         assertThat(stats.get(new RuleId("blocklist")).fireRate()).isZero();
+
+        // AUD-04: repeat call within TTL serves the cached snapshot (same instance);
+        // clearing the cache forces recomputation with equal values.
+        var cachedAgain = evaluationRepository.hitStats(Duration.ofDays(1));
+        assertThat(cachedAgain).isSameAs(stats);
+        var adapter = (com.druzod.fraud.engine.adapter.out.persistence.adapter.EvaluationPersistenceAdapter) evaluationRepository;
+        var calculator = org.springframework.test.util.ReflectionTestUtils.getField(adapter, "hitStatsCalculator");
+        ((java.util.Map<?, ?>) org.springframework.test.util.ReflectionTestUtils.getField(calculator, "cache")).clear();
+        var recomputed = evaluationRepository.hitStats(Duration.ofDays(1));
+        assertThat(recomputed).isNotSameAs(stats).isEqualTo(stats);
     }
 
     // ---------- rule definitions ----------

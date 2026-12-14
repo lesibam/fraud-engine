@@ -30,7 +30,21 @@ import java.util.TreeMap;
 @Component
 public class EvaluationHitStatsCalculator {
 
+    /**
+     * AUD-04: hit-stats aggregates scan the trailing window on every call (~1.5 s at
+     * 400k rows measured). Results are cached per window for {@link #TTL} seconds —
+     * the UI rules panel tolerates ≤45 s staleness in fired/errored counts; the
+     * seeded-rule set itself comes from the same cached snapshot.
+     */
+    static final Duration TTL = Duration.ofSeconds(45);
+
+    private record CacheEntry(Instant expiresAt, Map<RuleId, RuleHitStats> value) {
+    }
+
     private final RuleDefinitionJpaRepository ruleDefinitionRepository;
+    private final java.util.concurrent.ConcurrentHashMap<Duration, CacheEntry> cache =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private final Object cacheLock = new Object();
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -40,8 +54,27 @@ public class EvaluationHitStatsCalculator {
     }
 
     @Transactional(readOnly = true)
-    @SuppressWarnings("unchecked")
     Map<RuleId, RuleHitStats> hitStats(Duration window) {
+        var now = Instant.now();
+        var cached = cache.get(window);
+        if (cached != null && now.isBefore(cached.expiresAt())) {
+            return cached.value();
+        }
+        synchronized (cacheLock) {
+            cached = cache.get(window);
+            now = Instant.now();
+            if (cached != null && now.isBefore(cached.expiresAt())) {
+                return cached.value();
+            }
+            var computed = java.util.Collections.unmodifiableMap(computeHitStats(window));
+            cache.put(window, new CacheEntry(now.plus(TTL), computed));
+            return computed;
+        }
+    }
+
+    @Transactional(readOnly = true)
+    @SuppressWarnings("unchecked")
+    private Map<RuleId, RuleHitStats> computeHitStats(Duration window) {
         var now = Instant.now();
         var from = now.minus(window);
 
