@@ -6,6 +6,8 @@ target/
 .DS_Store
 local/
 .env
+.env.*
+!.env.example
 
 # Reference/agent docs — not committed for now
 dev-guide-1.md
