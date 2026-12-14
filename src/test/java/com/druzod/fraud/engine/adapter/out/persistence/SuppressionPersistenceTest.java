@@ -1,7 +1,6 @@
 package com.druzod.fraud.engine.adapter.out.persistence;
 
 import com.druzod.fraud.engine.adapter.out.persistence.adapter.EvaluationPersistenceAdapter;
-import com.druzod.fraud.engine.adapter.out.persistence.adapter.TransactionPersistenceAdapter;
 import com.druzod.fraud.engine.domain.model.Channel;
 import com.druzod.fraud.engine.domain.model.CountryCode;
 import com.druzod.fraud.engine.domain.model.CustomerId;
@@ -22,7 +21,6 @@ import com.druzod.fraud.engine.domain.rule.RuleId;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -55,6 +53,8 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.jpa.hibernate.ddl-auto=validate"
 })
 @TestPropertySource(properties = "spring.sql.init.mode=never")
+@org.springframework.test.context.ContextConfiguration(
+        classes = PersistenceAdapterTest.PersistenceTestApplication.class)
 class SuppressionPersistenceTest {
 
     @Container
@@ -64,16 +64,11 @@ class SuppressionPersistenceTest {
                     .withStrategy(Wait.forListeningPort())
                     .withStartupTimeout(java.time.Duration.ofSeconds(120)));
 
-    @org.springframework.boot.SpringBootConfiguration
-    @org.springframework.boot.autoconfigure.EnableAutoConfiguration
-    @org.springframework.boot.persistence.autoconfigure.EntityScan(
-            basePackages = "com.druzod.fraud.engine.adapter.out.persistence.entity")
-    @org.springframework.data.jpa.repository.config.EnableJpaRepositories(
-            basePackages = "com.druzod.fraud.engine.adapter.out.persistence.repository")
-    @Import({TransactionPersistenceAdapter.class, EvaluationPersistenceAdapter.class})
-    static class SuppressionTestApplication {
-    }
-
+    // AUD-06 CI fix: reuse PersistenceAdapterTest's slice application instead of
+    // declaring a second @EnableJpaRepositories app — a duplicate repository-scan
+    // config poisons the full-app Failsafe context (BeanDefinitionOverrideException
+    // on processedEventJpaRepository in SecurityIT). The shared app imports both
+    // adapters under test plus the repository scan, which is all this class needs.
     @DynamicPropertySource
     static void datasourceProperties(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
