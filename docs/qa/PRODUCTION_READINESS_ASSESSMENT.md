@@ -66,6 +66,18 @@ Conditions 1, 2 (query-level fix; SLA agreement still required) and 4 (scan wire
 first manual run still to be executed by an operator) above are substantively
 addressed; conditions 3 and 5 remain open (see Explicitly NOT claimed).
 
+## Production-lite hardening (2026-12-14) — see PRODUCTION_LITE_REPORT.md
+
+Executed live: secret rotation (dev defaults rejected everywhere), secure-mode
+re-validation incl. browser PKCE, TLS chain proof, fault injection (broken rule /
+DB pause / Kafka pause), soak-lite with rolling restart, paired-instance
+re-baseline (70.6 req/s aggregate, ~1.9× pre-fix), backup/restore drill (counts
+match). CVE scan executed three ways and **blocked by NVD rate limiting** — no
+dependency-risk claim. Verdict: **READY for production-lite; still conditional
+for full production** pending HA Postgres+PITR, Kafka RF≥3, real certs/ingress,
+central monitoring, retention sign-off, an SLA-backed prod-hardware load test,
+a completed CVE scan, and the real ML lifecycle.
+
 ## Explicitly NOT claimed
 - Secure-profile live auth (G-1), DB-outage recovery (G-4), real-model ML quality (G-5/G-6),
   production-volume performance (G-7/G-9), soak behaviour (G-10): untested in this environment.

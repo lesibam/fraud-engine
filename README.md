@@ -345,8 +345,11 @@ AsyncAPI); onboarding rules in `docs/INTEGRATION_GUIDE.md`; SLOs and the impleme
 
 ## Production readiness checklist
 
-Current status (see "Known limitations" below for detail): **pilot/staging-ready; not yet
-production-ready for internet-facing, decision-authoritative use.**
+Current status (see "Known limitations" below for detail): **production-lite ready**
+(single-node pilot with rotated secrets, live-proven secure mode/TLS, fault-injection
+and soak evidence — see `docs/qa/PRODUCTION_LITE_REPORT.md`); **not yet production-ready
+for internet-facing, decision-authoritative use** (HA Postgres/Kafka, real certs,
+central monitoring, legal retention sign-off still open).
 
 - [x] Deterministic core, idempotency, DLT, outbox, replay, shadow mode, outcome capture
 - [x] Tests: unit + Testcontainers ITs + Playwright E2E + k6; CI (build/test/coverage gates), ≥90% domain coverage
@@ -357,9 +360,12 @@ production-ready for internet-facing, decision-authoritative use.**
 - [x] **Live Keycloak validation** — real realm/client/users provisioned by `tools/scripts/setup-keycloak.sh`; verified live: anonymous 401 (incl. Prometheus), reader 403 on writes, writer 200 on outcome/evaluations, admin 200 on AI-config. Note: scopes must be **optional** client scopes (default scopes grant everything to everyone)
 - [x] **Backup/restore scripts** — `tools/scripts/backup.sh` + `restore.sh` verified by round-trip into a scratch DB (84k evaluations). Still needed for production: managed PITR/WAL archiving + off-site copies and scheduled drills; Postgres remains a single primary (use managed HA), Kafka RF=1 single broker (use 3-broker RF≥3 or managed)
 - [x] **Alerting/dashboards/runbooks + remote logging** — Compose `observability` profile (Prometheus/Grafana/Loki/Alloy/Alertmanager): `fraud.*` metrics incl. outbox backlog/age, Kafka ingest & DLT counters; JSON logs ship file→Loki with `correlationId`/`traceparent` propagated REST↔Kafka; SLOs + runbook in `docs/OBSERVABILITY_AND_INTEGRATION_PLAN.md` / `docs/RUNBOOK.md`. Bank side still supplies: central Prometheus/Grafana/Loki endpoints, Alertmanager receivers, OTLP collector (env switches documented in the plan). Bank-wide contracts: `contracts/openapi.yaml` + `contracts/asyncapi.yaml` + `docs/INTEGRATION_GUIDE.md`
+- [x] **Secret rotation (production-lite)** — Postgres/Keycloak/Grafana passwords rotated live (no data loss), persisted only in gitignored `.env.production-lite` via `--env-file`; old dev defaults verified rejected (see `docs/qa/PRODUCTION_LITE_REPORT.md` §1)
+- [x] **Fault injection** — broken-rule fail-open, DB pause (atomic, no partials), Kafka pause (lag → 0) executed live (`PRODUCTION_LITE_REPORT.md` §5)
+- [x] **Soak-lite + rolling restart** — steady k6 with mid-run container restart: zero failures outside the restart minute, zero lost evaluations; paired-instance re-baseline post-QA-D7 (70.6 req/s aggregate vs 36.7 pre-fix)
 - [ ] **Load validation at production scale** — numbers in `tools/performance` are dev-VM baselines; re-run k6 + Kafka drain tests on target-sized infra, multi-instance included
 - [ ] **First real ML model** — accumulate mature labels, train via `tools/ml`, shadow-measure a full maturity window before any ACTIVE use
-- [ ] **Restore + rollback drills** — rehearse jar/image rollback and DB restore; retention period (default 365d) needs legal/compliance sign-off
+- [ ] **Restore + rollback drills** — DB restore drilled (backup 8.4 s / restore 17.7 s, counts match); jar/image rollback rehearsal and retention period (default 365d) legal/compliance sign-off still open
 
 ## Known limitations
 

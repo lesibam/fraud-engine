@@ -33,6 +33,22 @@ index by customer density; no new index needed). Evidence on the dev DB:
   work over the newest 1,000 rows, not the DB query). k6 thresholds were calibrated for a
   smaller dataset; re-baselining against an agreed SLA on production-like data remains open.
 
+## Production-lite re-baseline (2026-12-14, post-QA-D7)
+
+- **Soak-lite + rolling restart** (repo `steady`, 10 VU, 5 min, mid-run app restart):
+  93,661 successful evaluations (expected-response avg 27.6 ms, p95 60 ms); all 116,801
+  transport failures confined to the restart minute; DB transaction delta exactly equals
+  successful iterations (0 lost). First 15-min attempt was discarded: the fixed-window
+  rate limiter (200/s per IP) is saturated by fast post-D7 evals from a single-IP load
+  generator — size `FRAUD_RATE_LIMIT_RPS` above aggregate client rate in production.
+- **Paired instances** (2× steady 10 VU, 5 min): aggregate **39,415 req / 70.6 req/s**
+  vs pre-fix 11,015 / 36.7 req/s; expected avg 109 ms (app) / 132 ms (app2), p95
+  148/214 ms. Instance 1 showed a 3.08% transport-failure tail under shared-DB
+  contention on this 1-CPU dev VM. Outbox relay ceilings at ~150–200 publishes/s
+  (batch 200/cycle): backlog peaks under burst load drain afterwards; at-least-once held.
+- Detail + caveats: `PRODUCTION_LITE_REPORT.md` §§6–7. Production-scale numbers on
+  target hardware remain open (no agreed SLA yet).
+
 ## Earlier today (same dataset family, for trend)
 - `load` 25 VUs: 9,502 req, 73 req/s, 0% errors, p95 760 ms (thresholds crossed)
 - `steady` 10 VUs × 5 min: 11,258 req, 37.5 req/s, 0% errors, avg 241 ms, p95 625 ms
