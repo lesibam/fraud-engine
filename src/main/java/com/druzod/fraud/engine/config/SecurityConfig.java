@@ -8,7 +8,15 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 
-/** Phase-establishment minimal config; refined in Phase 3 (see docs/PLAN.md). */
+/**
+ * Phase-establishment minimal config; refined in Phase 3 (see docs/PLAN.md).
+ *
+ * <p><b>CSRF (AUD-10):</b> CSRF protection is disabled in both chains. This is safe
+ * <em>only because</em> authentication is Bearer-token-in-header (the UI keeps tokens in
+ * sessionStorage; there is no cookie/session auth for browsers to ride). PRECONDITION:
+ * if cookie-based authentication is ever introduced, CSRF protection MUST be re-enabled
+ * (with exemptions only for bearer-authenticated API paths) before deployment.
+ */
 @Configuration
 @org.springframework.security.config.annotation.web.configuration.EnableWebSecurity
 public class SecurityConfig {
