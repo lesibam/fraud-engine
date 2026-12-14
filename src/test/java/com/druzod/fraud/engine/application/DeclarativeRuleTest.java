@@ -118,6 +118,25 @@ class DeclarativeRuleTest {
                 rule.evaluate(ctx(at6000, List.of(), Map.of("minAmount", 6000))));
     }
 
+    // AUD-08: a present-but-malformed param override surfaces as
+    // RuleEvaluationException from the rule (the engine records it Errored — D3),
+    // never a silent default or a crash of the evaluation.
+    @Test
+    void malformedParamOverrideThrowsRuleEvaluationException() {
+        var rule = rule(Map.of(
+                "id", "high-value-new-merchant", "severity", "MEDIUM", "score", 20,
+                "message", "new merchant high value",
+                "signals", List.of("MERCHANT_HISTORY", "LAST_LOCATION"),
+                "all", List.of(
+                        Map.of("fact", "hasHistory", "op", "isTrue"),
+                        Map.of("fact", "merchantKnown", "op", "isFalse"),
+                        Map.of("fact", "amount", "op", "gte", "param", "minAmount", "value", 5000, "currency", "ZAR"))));
+        var prior = List.of(txn("100.00", "ZAR", "MER-OLD", "ZA", "2026-12-12T10:00:00Z"));
+        var subject = txn("6000.00", "ZAR", "MER-NEW", "ZA", "2026-12-13T10:00:00Z");
+        assertThrows(com.druzod.fraud.engine.domain.rule.RuleEvaluationException.class,
+                () -> rule.evaluate(ctx(subject, prior, Map.of("minAmount", "not-a-number"))));
+    }
+
     @Test
     void amountVsMedianAbsentIsNotFiredNeverThrows() {
         var rule = rule(Map.of(

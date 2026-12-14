@@ -101,6 +101,33 @@ class OutboxRelayTest {
         return row;
     }
 
+    // AUD-08: lease-expiry reclaim — a row claimed >2min ago (crashed relay) is
+    // reclaimed and published; a freshly-claimed row (live peer) is left alone.
+    @Test
+    void expiredLeaseIsReclaimedFreshClaimIsSkipped() {
+        var jdbc = new FakeJdbc();
+        var staleId = UUID.randomUUID();
+        var freshId = UUID.randomUUID();
+        jdbc.rows = List.of(row(staleId, "corr-stale"), row(freshId, "corr-fresh"));
+        jdbc.claimedAt.put(staleId, java.time.Instant.now().minusSeconds(121)); // expired lease
+        jdbc.claimedAt.put(freshId, java.time.Instant.now()); // live peer claim
+
+        var evaluations = mock(EvaluationRepositoryPort.class);
+        when(evaluations.findById(any())).thenAnswer(inv -> {
+            var requested = (EvaluationId) inv.getArgument(0);
+            return Optional.of(evaluation(requested.value(), "CUST-LEASE"));
+        });
+        var publisher = mock(FlagPublisherPort.class);
+        mockPublish(publisher, (evaluation, firstAttempt) -> { });
+
+        var relay = new OutboxRelay(jdbc, evaluations, publisher, EvaluationMetricsPort.noop(), 4);
+        relay.relay();
+
+        assertTrue(jdbc.published.contains(staleId), "expired lease must be reclaimed and published");
+        assertFalse(jdbc.published.contains(freshId), "fresh claim must not be stolen from the peer relay");
+        assertEquals(1, jdbc.updated.size());
+    }
+
     @Test
     void publishesInParallelAcrossCustomersButSeriallyWithinCustomer() throws Exception {
         var jdbc = new FakeJdbc();
