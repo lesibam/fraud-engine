@@ -146,6 +146,10 @@ fraud:
     decision:
       review-threshold: 30
       block-threshold: 70
+      # AUD-02 mandatory controls: ACTIVE firing of any listed rule forces BLOCK
+      # regardless of aggregate score (default: blocklist). Set [] to disable.
+      mandatory-block-rule-ids:
+        - blocklist
     on-rule-error: fail-open
     history:
       max-lookback: P30D

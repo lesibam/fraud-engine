@@ -75,6 +75,11 @@ certain high-risk countries, or gambling-category codes.
 **Why:** these are so strongly associated with fraud (or sanctions) that the decision
 is made in advance, not per-transaction.
 This is the strongest check: it adds the most points and often blocks on its own.
+**Mandatory control (AUD-02):** when the blocklist check is in ACTIVE mode, a hit
+forces **Block regardless of the total score** — list hits are pre-decided controls
+(e.g. sanctions-grade entries), not points to be outweighed. In SHADOW mode it only
+adds points, like every other check. The list of mandatory-block rules is
+configurable (`fraud.engine.decision.mandatory-block-rule-ids`, default: blocklist).
 
 ### 8. Structuring — *"just under the line, again and again"*
 Repeated payments kept deliberately just below R25,000 (within 10% of that line).

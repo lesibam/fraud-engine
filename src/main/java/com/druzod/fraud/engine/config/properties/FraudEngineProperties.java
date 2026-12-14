@@ -24,7 +24,27 @@ public record FraudEngineProperties(
     public record Retention(int transactionDays) {
     }
 
-    public record Decision(int reviewThreshold, int blockThreshold) {
+    /**
+     * @param mandatoryBlockRuleIds rule ids whose ACTIVE firing forces BLOCK regardless
+     *                              of aggregate score (AUD-02 mandatory-control path);
+     *                              null/omitted defaults to {@code ["blocklist"]}.
+     */
+    public record Decision(int reviewThreshold, int blockThreshold, java.util.List<String> mandatoryBlockRuleIds) {
+        public Decision {
+            if (mandatoryBlockRuleIds == null) {
+                mandatoryBlockRuleIds = java.util.List.of("blocklist");
+            } else {
+                mandatoryBlockRuleIds = mandatoryBlockRuleIds.stream()
+                        .filter(java.util.Objects::nonNull)
+                        .map(s -> s.trim().toLowerCase(java.util.Locale.ROOT))
+                        .filter(s -> !s.isEmpty())
+                        .toList();
+            }
+        }
+
+        public Decision(int reviewThreshold, int blockThreshold) {
+            this(reviewThreshold, blockThreshold, null);
+        }
     }
 
     public record History(Duration maxLookback, int maxTransactions) {

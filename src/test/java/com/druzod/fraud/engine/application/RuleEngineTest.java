@@ -59,6 +59,48 @@ class RuleEngineTest {
                 new DefaultDecisionAggregator(30, 70));
     }
 
+    private RuleEngineImpl engineWithMandatory(List<FraudRule> rules, List<RuleDefinition> defs,
+                                               Set<RuleId> mandatory) {
+        RuleRegistry registry = new RuleRegistry() {
+            @Override public Snapshot snapshot() {
+                var byId = new java.util.HashMap<RuleId, FraudRule>();
+                rules.forEach(r -> byId.put(r.id(), r));
+                return new Snapshot(byId, defs, RulesetVersion.from(defs));
+            }
+            @Override public void reload() { }
+        };
+        HistoryLoader loader = (c, at, s, subject, curr) -> SnapshotCustomerHistory.empty(at, curr);
+        return new RuleEngineImpl(registry, loader, new DefaultScoreAggregator(),
+                new DefaultDecisionPolicy(30, 70, ErrorPolicy.FAIL_OPEN, mandatory), EvaluationMetricsPort.noop(),
+                Clock.fixed(T0, ZoneOffset.UTC), () -> com.github.f4b6a3.uuid.UuidCreator.getTimeOrderedEpoch(),
+                new FeatureExtractorImpl(), (f, v) -> java.util.Optional.empty(), null,
+                new DefaultDecisionAggregator(30, 70));
+    }
+
+    // AUD-02 (behaviour change, justified): an ACTIVE mandatory-control firing
+    // (blocklist, 60 pts) hard-blocks even though the aggregate alone would be REVIEW.
+    @Test
+    void mandatoryBlockRuleFiringForcesBlockRegardlessOfScore() {
+        var blocklist = firingRule("blocklist", 60, Severity.CRITICAL);
+        var engine = engineWithMandatory(List.of(blocklist),
+                List.of(def("blocklist", RuleMode.ACTIVE)), Set.of(new RuleId("blocklist")));
+        var eval = engine.evaluate(txn("TX-MAND-1"));
+        assertEquals(60, eval.totalScore());
+        assertEquals(Decision.BLOCK, eval.decision());
+        assertEquals(1, eval.flags().size());
+        assertEquals("blocklist", eval.flags().get(0).ruleId().value());
+    }
+
+    @Test
+    void mandatoryBlockRuleInShadowDoesNotBlock() {
+        var blocklist = firingRule("blocklist", 60, Severity.CRITICAL);
+        var engine = engineWithMandatory(List.of(blocklist),
+                List.of(def("blocklist", RuleMode.SHADOW)), Set.of(new RuleId("blocklist")));
+        var eval = engine.evaluate(txn("TX-MAND-2"));
+        assertEquals(0, eval.totalScore()); // SHADOW excluded from score
+        assertEquals(Decision.ALLOW, eval.decision());
+    }
+
     private RuleDefinition def(String id, RuleMode mode) {
         return new RuleDefinition(new RuleId(id), 1, true, mode, Map.of(), T0, "test");
     }

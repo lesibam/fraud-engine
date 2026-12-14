@@ -26,6 +26,7 @@ import com.druzod.fraud.engine.application.usecase.GetEvaluationUseCase;
 import com.druzod.fraud.engine.application.usecase.GetEvaluationUseCaseImpl;
 import com.druzod.fraud.engine.application.usecase.ManageRulesUseCase;
 import com.druzod.fraud.engine.application.usecase.ManageRulesUseCaseImpl;
+import com.druzod.fraud.engine.domain.rule.RuleId;
 import com.druzod.fraud.engine.application.usecase.ReplayEvaluationsUseCase;
 import com.druzod.fraud.engine.application.usecase.ReplayEvaluationsUseCaseImpl;
 import com.druzod.fraud.engine.application.usecase.SearchFlagsUseCase;
@@ -127,8 +128,10 @@ public class RuleEngineConfig {
     DecisionPolicy decisionPolicy(FraudEngineProperties properties) {
         ErrorPolicy policy = "fail-closed".equalsIgnoreCase(properties.onRuleError())
                 ? ErrorPolicy.FAIL_CLOSED : ErrorPolicy.FAIL_OPEN;
+        var mandatory = properties.decision().mandatoryBlockRuleIds().stream()
+                .map(RuleId::new).collect(java.util.stream.Collectors.toSet());
         return new DefaultDecisionPolicy(
-                properties.decision().reviewThreshold(), properties.decision().blockThreshold(), policy);
+                properties.decision().reviewThreshold(), properties.decision().blockThreshold(), policy, mandatory);
     }
 
     @Bean

@@ -149,7 +149,9 @@ public final class RuleEngineImpl implements RuleEngine {
         }
 
         int totalScore = scoreAggregator.totalScore(outcomes, activeIds);
-        Decision decision = decisionPolicy.decide(totalScore, errors);
+        // AUD-02: outcome-aware decide applies mandatory-block rules (e.g. blocklist)
+        // before ML combination — DefaultDecisionAggregator never downgrades a BLOCK.
+        Decision decision = decisionPolicy.decide(totalScore, errors, outcomes, activeIds);
 
         Optional<ModelScore> modelScore = Optional.empty();
         Optional<FraudFeatureVector> features = Optional.empty();

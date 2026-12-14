@@ -74,7 +74,12 @@ all windows use event time.
 
 Every payment is checked against the rules above. Each rule that spots its pattern
 adds risk points (capped at 100 total) and records exactly what it saw; under 30 points
-the payment is **allowed**, 30–69 goes to **review**, and 70+ is **blocked**. Points are
+the payment is **allowed**, 30–69 goes to **review**, and 70+ is **blocked**. One
+exception (AUD-02): an ACTIVE `blocklist` hit is a mandatory control and forces
+**blocked** regardless of points (configurable via
+`fraud.engine.decision.mandatory-block-rule-ids`). Lone weak signals below 30 points
+(velocity bursts, first-time-merchant) therefore allow on their own — deliberate
+policy, documented in `docs/rules-guide.md` (AUD-06). Points are
 not a verdict — most reviews end with the payment going through, and every decision can
 be explained rule-by-rule. New or retuned rules run in **shadow mode** first (they record
 what they *would* have done without affecting payments) until their real-world false-alarm
