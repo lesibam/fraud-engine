@@ -1,0 +1,35 @@
+# Example Argo CD Application for the fraud-engine Helm chart.
+# Install Argo CD itself per its docs, then: kubectl apply -f this file.
+# This repo's CI deliberately does not publish images — point chart/image at
+# your registry values (values.yaml in the repo path) via spec.source.helm.valuesFiles.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fraud-engine
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/lesibam/fraud-engine.git
+    targetRevision: main
+    path: deploy/helm/fraud-engine
+    helm:
+      releaseName: fraud-engine
+      valuesFiles:
+        - values.yaml
+        # - values-prod.yaml   # your overrides (external PG/Kafka, secure profile, ingress host)
+      parameters:
+        - name: image.repository
+          value: registry.example.internal/fraud-engine   # <-- your registry
+        - name: image.tag
+          value: ""                                        # <-- pin per release (defaults to appVersion)
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: fraud-engine
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

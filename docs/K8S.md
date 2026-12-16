@@ -66,6 +66,24 @@ Verified 2026-12-14: `helm lint` + renders clean (default & dev values); kind in
 rollout → health UP → flagged transaction BLOCK with rows in the in-cluster Postgres
 (18 rule definitions incl. declarative seeds).
 
+## Gap-closure status (2026-12-16)
+
+| Item | Status |
+|---|---|
+| Observability stack (`deploy/k8s/observability/`) | ✅ kind-verified: Prometheus targets UP, Loki ingests pod logs via Alloy (WARN stream with parsed level/logger labels), Grafana provisioned (datasources + 14-panel dashboard) |
+| NetworkPolicy | ✅ live-verified: app→Postgres allowed, app→Prometheus:9090 blocked, ingress only from `ingress-nginx` ns (k6 pod outside it timed out; inside it worked) |
+| HPA | ✅ scaled 1→3 at 366% CPU under in-cluster k6 load (extra pods Pending: single tiny node saturated — scheduling bound, not HPA) |
+| Secure profile in-cluster | ✅ live-verified: in-cluster Keycloak (prod mode) + realm provisioned; anon 401 (API + prometheus), reader 200/403, writer 200/403, admin 200. Gotchas: use `KC_HOSTNAME`+`KC_HOSTNAME_PORT` (KC_HOSTNAME_URL port is ignored in KC26), NetworkPolicy egress must allow the IdP port (8080 in-cluster / 443 external), dev Keycloak H2 data resets on restart (prod: external DB) |
+| Topology spread + quotas | ✅ in base + chart (ScheduleAnyway; LimitRange/ResourceQuota in namespace.yaml) |
+| GitOps | Example Argo CD Application in `deploy/gitops/` (not installed anywhere) |
+| Image publishing / registry | ❌ by policy: repo CI does not publish images; set `image.repository/tag` to your registry |
+| Managed HA Postgres/Kafka, real ingress+TLS, Velero backups, target-env secure re-validation | ❌ infra-side TODOs (see Production notes) |
+
+Single-IP load note (measured): behind an ingress, per-IP rate limiting keys on the
+proxy unless forwarded headers are honoured — the chart/app now set
+`server.forward-headers-strategy: framework`; only enable when ingress is the sole
+entry path (NetworkPolicy enforces that shape in the chart).
+
 ## Production notes
 
 - **Image**: build and push `fraud-engine:<tag>` from `./Dockerfile` with your CI
