@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Observability stack (Prometheus/Alertmanager/Loki/Alloy/Grafana) in the
+# `observability` namespace. Create the admin secret first:
+#   kubectl -n observability create secret generic observability-secret \
+#     --from-literal=GRAFANA_ADMIN_PASSWORD=...
+# ConfigMaps are generated from tools/monitoring/ (single source of truth there
+# for Compose; regenerate this overlay when those files change materially).
+
+resources:
+  - namespace.yaml
+  - configmaps.yaml
+  - workloads.yaml
+  - alloy.yaml

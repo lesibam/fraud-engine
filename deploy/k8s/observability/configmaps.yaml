@@ -1,0 +1,766 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+  namespace: observability
+data:
+  prometheus.yml: |
+    # Prometheus config for the Compose observability profile.
+    # Production: run one central Prometheus per bank standard and point `fraud-engine` job
+    # at the app instances (service discovery instead of static fraud-engine.fraud-engine.svc.cluster.local:11080). Under the
+    # `secure` profile /actuator/metrics requires a fraud:read bearer token — attach it
+    # via file_sd/credentials file here in a real deployment.
+    global:
+      scrape_interval: 15s
+      evaluation_interval: 15s
+
+    rule_files:
+      - /etc/prometheus/rules.yml
+
+    alerting:
+      alertmanagers:
+        - static_configs:
+            - targets: ["alertmanager:9093"]
+
+    scrape_configs:
+      - job_name: fraud-engine
+        metrics_path: /actuator/prometheus
+        static_configs:
+          - targets: ["fraud-engine.fraud-engine.svc.cluster.local:11080"]
+      - job_name: prometheus
+        static_configs:
+          - targets: ["localhost:9090"]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-rules
+  namespace: observability
+data:
+  rules.yml: |
+    # Prometheus alert rules for fraud-engine (wire into your Prometheus/Alertmanager).
+    # Scrape job example:
+    #   - job_name: fraud-engine
+    #     metrics_path: /actuator/prometheus
+    #     static_configs:
+    #       - targets: ['<app-host>:11080']   # requires fraud:read bearer token under `secure`
+    #                                          # (use file_sd / relabel to attach credentials)
+    groups:
+      - name: fraud-engine
+        rules:
+          - alert: FraudEngineDown
+            expr: probe_success{job="fraud-engine"} == 0
+            for: 2m
+            labels:
+              severity: critical
+            annotations:
+              summary: "Fraud engine /actuator/prometheus unreachable for 2m"
+
+          - alert: RuleErrorRateHigh
+            expr: |
+              sum(rate(fraud_rule_evaluations_total{outcome="errored"}[5m]))
+              / sum(rate(fraud_rule_evaluations_total[5m])) > 0.05
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: ">5% of rule evaluations erroring over 5m (check rule_error table + logs)"
+
+          - alert: EvaluationLatencyP99High
+            expr: |
+              histogram_quantile(0.99,
+                sum(rate(fraud_evaluation_duration_seconds_bucket[5m])) by (le)) > 0.05
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Engine p99 latency above the 50ms NFR for 10m"
+
+          - alert: ModelFailureRateHigh
+            expr: sum(rate(fraud_model_failures_total[5m])) > 0
+            for: 15m
+            labels:
+              severity: warning
+            annotations:
+              summary: "ML scorer failing (fail-open active; decisions are rules-only)"
+
+          - alert: DuplicateDeliverySpike
+            expr: sum(rate(fraud_events_duplicates_total[5m])) > 1
+            for: 10m
+            labels:
+              severity: info
+            annotations:
+              summary: "Elevated duplicate Kafka deliveries being deduped (consumer group churn?)"
+
+          # --- Added by the observability plan (outbox / DLT / ingest / burns) ---
+          - alert: OutboxBacklogHigh
+            expr: fraud_outbox_pending > 100
+            for: 5m
+            labels: { severity: warning }
+            annotations:
+              summary: "Outbox backlog >100 unpublished flags (check Kafka + relay logs)"
+              runbook: "docs/RUNBOOK.md#alert-outboxbackloghigh"
+
+          - alert: OutboxOldestAgeHigh
+            expr: fraud_outbox_oldest_age > 60
+            for: 5m
+            labels: { severity: critical }
+            annotations:
+              summary: "Oldest unpublished flag is >60s old (SLO: <60s)"
+              runbook: "docs/RUNBOOK.md#alert-outboxoldestagehigh"
+
+          - alert: DltArrivals
+            expr: sum(rate(fraud_kafka_dlt_total[15m])) > 0
+            for: 15m
+            labels: { severity: warning }
+            annotations:
+              summary: "Records are being routed to the DLT (producer contract breach?)"
+              runbook: "docs/RUNBOOK.md#alert-dltarrivals"
+
+          - alert: KafkaIngestFailureRatioHigh
+            expr: |
+              sum(rate(fraud_kafka_events_total{outcome="invalid"}[10m]))
+              / clamp_min(sum(rate(fraud_kafka_events_total[10m])), 1e-9) > 0.01
+            for: 10m
+            labels: { severity: warning }
+            annotations:
+              summary: ">1% of inbound Kafka records invalid over 10m"
+              runbook: "docs/RUNBOOK.md#alert-kafkaingestfailureratiohigh"
+
+          - alert: Http5xxRatioHigh
+            expr: |
+              sum(rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
+              / clamp_min(sum(rate(http_server_requests_seconds_count[5m])), 1e-9) > 0.02
+            for: 10m
+            labels: { severity: warning }
+            annotations:
+              summary: ">2% of HTTP requests returning 5xx"
+              runbook: "docs/RUNBOOK.md#alert-http5xxratiohigh"
+
+          - alert: EvaluationLatencyBurnFast
+            expr: |
+              histogram_quantile(0.99, sum(rate(fraud_evaluation_duration_seconds_bucket[5m])) by (le)) > 0.05
+              and sum(rate(fraud_evaluation_duration_seconds_count[5m])) > 0
+            for: 5m
+            labels: { severity: critical }
+            annotations:
+              summary: "p99 evaluation latency breaching 50ms SLO (fast burn)"
+              runbook: "docs/RUNBOOK.md#alert-evaluationlatencyburnfast"
+
+          - alert: DbPoolSaturationHigh
+            expr: |
+              hikaricp_connections_active / clamp_min(hikaricp_connections_max, 1) > 0.9
+            for: 10m
+            labels: { severity: warning }
+            annotations:
+              summary: "Hikari pool >90% active (consider DB_POOL_MAX / slow queries)"
+              runbook: "docs/RUNBOOK.md#alert-dbpoolsaturationhigh"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alertmanager-config
+  namespace: observability
+data:
+  alertmanager.yml: |
+    # Alertmanager example config — replace receivers with bank routing
+    # (PagerDuty / ServiceNow / email). Severities come from rule labels (critical/warning/info).
+    global:
+      resolve_timeout: 5m
+      # Placeholder — set to the bank SMTP relay in production (required to parse email receivers).
+      smtp_smarthost: "smtp.bank.example:587"
+      smtp_from: "fraud-alerts@bank.example"
+
+    route:
+      receiver: default-email
+      group_by: ["alertname", "severity"]
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 4h
+      routes:
+        - match:
+            severity: critical
+          receiver: critical-pager
+          repeat_interval: 30m
+        - match:
+            severity: warning
+          receiver: default-email
+
+    receivers:
+      - name: default-email
+        email_configs:
+          - to: fraud-ops@bank.example
+            send_resolved: true
+      - name: critical-pager
+        # Example webhook receiver (PagerDuty Events API v2 integration point in prod).
+        webhook_configs:
+          - url: http://alertmanager-webhook.invalid:8080/fraud-engine
+            send_resolved: true
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: loki-config
+  namespace: observability
+data:
+  loki.yaml: |
+    # Single-binary Loki (filesystem store) for the local observability profile.
+    # Production: point Alloy/filelog shipping at the bank's central Loki/OTLP endpoint.
+    auth_enabled: false
+
+    server:
+      http_listen_port: 3100
+      grpc_listen_port: 9096
+
+    common:
+      instance_addr: 127.0.0.1
+      path_prefix: /tmp/loki
+      storage:
+        filesystem:
+          chunks_directory: /tmp/loki/chunks
+          rules_directory: /tmp/loki/rules
+      replication_factor: 1
+      ring:
+        kvstore:
+          store: inmemory
+
+    schema_config:
+      configs:
+        - from: 2024-01-01
+          store: tsdb
+          object_store: filesystem
+          schema: v13
+          index:
+            prefix: index_
+            period: 24h
+
+    limits_config:
+      retention_period: 720h   # 30d local demo; bank retention usually 90d+ hot
+      allow_structured_metadata: true
+      volume_enabled: true
+
+    compactor:
+      working_directory: /tmp/loki/compactor
+      retention_enabled: true
+      delete_request_store: filesystem
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-datasources
+  namespace: observability
+data:
+  datasources.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        uid: prometheus
+        type: prometheus
+        access: proxy
+        url: http://prometheus:9090
+        isDefault: true
+        editable: true
+      - name: Loki
+        uid: loki
+        type: loki
+        access: proxy
+        url: http://loki:3100
+        editable: true
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboards-provider
+  namespace: observability
+data:
+  dashboards.yaml: |
+    apiVersion: 1
+    providers:
+      - name: fraud-engine
+        orgId: 1
+        folder: Fraud
+        type: file
+        disableDeletion: true
+        updateIntervalSeconds: 30
+        options:
+          path: /var/lib/grafana/dashboards
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-fraud-engine
+  namespace: observability
+data:
+  fraud-engine.json: |
+    {
+      "uid": "fraud-engine",
+      "title": "Fraud Engine \u2014 Operations",
+      "tags": [
+        "fraud",
+        "fraud-engine"
+      ],
+      "schemaVersion": 39,
+      "version": 1,
+      "refresh": "30s",
+      "time": {
+        "from": "now-1h",
+        "to": "now"
+      },
+      "panels": [
+        {
+          "id": 1,
+          "title": "Evaluation p99 latency (SLO < 50ms)",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 0,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "expr": "histogram_quantile(0.99, sum(rate(fraud_evaluation_duration_seconds_bucket[5m])) by (le))",
+              "refId": "A",
+              "legendFormat": "{{le}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list"
+            }
+          }
+        },
+        {
+          "id": 2,
+          "title": "Decisions per second",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 0,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "expr": "sum(rate(fraud_evaluation_decisions_total[2m])) by (decision)",
+              "refId": "A",
+              "legendFormat": "{{decision}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list"
+            }
+          }
+        },
+        {
+          "id": 3,
+          "title": "Rule outcomes (errored = trouble)",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 8,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "expr": "sum(rate(fraud_rule_evaluations_total[5m])) by (outcome)",
+              "refId": "A",
+              "legendFormat": "{{outcome}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list"
+            }
+          }
+        },
+        {
+          "id": 4,
+          "title": "Rule error ratio",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 8,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "expr": "sum(rate(fraud_rule_evaluations_total{outcome=\"errored\"}[5m])) / sum(rate(fraud_rule_evaluations_total[5m]))",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list"
+            }
+          }
+        },
+        {
+          "id": 5,
+          "title": "Kafka ingest by outcome",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 16,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "expr": "sum(rate(fraud_kafka_events_total[2m])) by (outcome)",
+              "refId": "A",
+              "legendFormat": "{{outcome}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list"
+            }
+          }
+        },
+        {
+          "id": 6,
+          "title": "DLT arrivals /s",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 16,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "expr": "sum(rate(fraud_kafka_dlt_total[5m])) by (reason)",
+              "refId": "A",
+              "legendFormat": "{{reason}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list"
+            }
+          }
+        },
+        {
+          "id": 7,
+          "title": "Outbox pending flags",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 24,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "expr": "fraud_outbox_pending",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list"
+            }
+          }
+        },
+        {
+          "id": 8,
+          "title": "Outbox oldest unpublished age (s, SLO < 60)",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 24,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "expr": "fraud_outbox_oldest_age",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list"
+            }
+          }
+        },
+        {
+          "id": 9,
+          "title": "Outbox publish failures /s",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 32,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "expr": "sum(rate(fraud_outbox_publish_failures_total[5m]))",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list"
+            }
+          }
+        },
+        {
+          "id": 10,
+          "title": "Duplicate deliveries /s",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 32,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "expr": "sum(rate(fraud_events_duplicates_total[5m]))",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list"
+            }
+          }
+        },
+        {
+          "id": 11,
+          "title": "HTTP 5xx ratio",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 40,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "expr": "sum(rate(http_server_requests_seconds_count{status=~\"5..\"}[5m])) / sum(rate(http_server_requests_seconds_count[5m]))",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list"
+            }
+          }
+        },
+        {
+          "id": 12,
+          "title": "JVM heap used (MB)",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 40,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "expr": "jvm_memory_used_bytes{area=\"heap\"} / 1048576",
+              "refId": "A",
+              "legendFormat": "{{instance}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "MB"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list"
+            }
+          }
+        },
+        {
+          "id": 13,
+          "title": "DB pool active connections",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 48,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "expr": "hikaricp_connections_active",
+              "refId": "A",
+              "legendFormat": "{{pool}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list"
+            }
+          }
+        },
+        {
+          "id": 14,
+          "title": "Model failures /s (fail-open)",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 48,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "expr": "sum(rate(fraud_model_failures_total[5m]))",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list"
+            }
+          }
+        }
+      ]
+    }
