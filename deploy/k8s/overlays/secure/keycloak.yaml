@@ -1,0 +1,65 @@
+# Dev/smoke Keycloak (single instance, H2/fileless dev mode via start-dev is NOT used;
+# kc.sh start with health enabled). Production: use your central IdP — set
+# KEYCLOAK_ISSUER_URI/JWK_URI to its URLs instead of deploying this.
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak
+  namespace: fraud-engine
+spec:
+  selector:
+    app: keycloak
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak
+  namespace: fraud-engine
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: keycloak
+  template:
+    metadata:
+      labels:
+        app: keycloak
+    spec:
+      containers:
+        - name: keycloak
+          image: quay.io/keycloak/keycloak:26.3
+          args: ["start"]
+          ports:
+            - containerPort: 8080
+          env:
+            - name: KC_BOOTSTRAP_ADMIN_USERNAME
+              value: admin
+            - name: KC_BOOTSTRAP_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: fraud-engine-secret
+                  key: KEYCLOAK_ADMIN_PASSWORD
+            - name: KC_HEALTH_ENABLED
+              value: "true"
+            - name: KC_HTTP_ENABLED
+              value: "true"
+            # Issuer must match the app's configured issuer-uri (in-cluster DNS name).
+            # NOTE: KC_HOSTNAME_URL is ignored for the port in KC26 — use HOSTNAME+PORT.
+            - name: KC_HOSTNAME
+              value: "keycloak.fraud-engine.svc.cluster.local"
+            - name: KC_HOSTNAME_PORT
+              value: "8080"
+            - name: KC_HOSTNAME_STRICT
+              value: "false"
+          resources:
+            requests: {cpu: 250m, memory: 256Mi}
+            limits: {cpu: "1", memory: 1024Mi}
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: 9000
+            periodSeconds: 10
+            failureThreshold: 12

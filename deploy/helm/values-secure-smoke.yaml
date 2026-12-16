@@ -1,0 +1,11 @@
+# Secure-mode smoke values (apply on top of values-dev.yaml):
+#   helm upgrade --install fraud-engine deploy/helm/fraud-engine -n fraud-engine \
+#     -f deploy/helm/values-dev.yaml -f deploy/helm/values-secure-smoke.yaml \
+#     --set secret.dbPassword=... --set secret.extra.KEYCLOAK_ADMIN_PASSWORD=...
+# Requires deploy/k8s/overlays/secure/keycloak.yaml applied + realm provisioned
+# (tools/scripts/setup-keycloak.sh against a port-forward to the keycloak Service).
+config:
+  springProfilesActive: secure
+  extraEnv:
+    KEYCLOAK_ISSUER_URI: "http://keycloak.fraud-engine.svc.cluster.local:8080/realms/fraud"
+    KEYCLOAK_JWK_URI: "http://keycloak.fraud-engine.svc.cluster.local:8080/realms/fraud/protocol/openid-connect/certs"
