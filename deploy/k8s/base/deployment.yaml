@@ -26,7 +26,15 @@ spec:
         runAsUser: 1001            # 'fraud' user in the image (matches Dockerfile)
         seccompProfile:
           type: RuntimeDefault
-      terminationGracePeriodSeconds: 45   # > lifecycle timeout-per-shutdown-phase (30s)
+      terminationGracePeriodSeconds: 45
+      # Spread across zones when available; ScheduleAnyway keeps single-node dev clusters schedulable.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: fraud-engine   # > lifecycle timeout-per-shutdown-phase (30s)
       containers:
         - name: app
           # Replace with your registry image. The layered Dockerfile builds

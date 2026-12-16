@@ -4,3 +4,35 @@ metadata:
   name: fraud-engine
   labels:
     app.kubernetes.io/name: fraud-engine
+---
+# Guardrails for the namespace (defaults match the app's measured resource profile).
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: fraud-engine-limits
+  namespace: fraud-engine
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: 500m
+        memory: 512Mi
+      defaultRequest:
+        cpu: 250m
+        memory: 256Mi
+      max:
+        cpu: "2"
+        memory: 1536Mi
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: fraud-engine-quota
+  namespace: fraud-engine
+spec:
+  hard:
+    requests.cpu: "6"
+    requests.memory: 6Gi
+    limits.cpu: "12"
+    limits.memory: 12Gi
+    pods: "20"

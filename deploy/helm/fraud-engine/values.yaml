@@ -22,6 +22,15 @@ serviceAccount:
 podAnnotations: {}
 podLabels: {}
 
+# Schedule anyway across zones when available (single-node dev clusters unaffected).
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: topology.kubernetes.io/zone
+    whenUnsatisfiable: ScheduleAnyway
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/name: fraud-engine
+
 podSecurityContext:
   runAsNonRoot: true
   runAsUser: 1001
