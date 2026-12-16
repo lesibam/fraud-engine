@@ -4,18 +4,16 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 
 /**
  * Phase-establishment minimal config; refined in Phase 3 (see docs/PLAN.md).
  *
- * <p><b>CSRF (AUD-10):</b> CSRF protection is disabled in both chains. This is safe
- * <em>only because</em> authentication is Bearer-token-in-header (the UI keeps tokens in
- * sessionStorage; there is no cookie/session auth for browsers to ride). PRECONDITION:
- * if cookie-based authentication is ever introduced, CSRF protection MUST be re-enabled
- * (with exemptions only for bearer-authenticated API paths) before deployment.
+ * <p><b>CSRF (AUD-10):</b> Browser requests use a cookie-backed CSRF token. Bearer-token
+ * requests are exempt because their Authorization header is not automatically supplied
+ * by a browser in a cross-site request.
  */
 @Configuration
 @org.springframework.security.config.annotation.web.configuration.EnableWebSecurity
@@ -33,7 +31,9 @@ public class SecurityConfig {
     @Bean
     @Profile("!secure")
     SecurityFilterChain localSecurityFilterChain(HttpSecurity http) throws Exception {
-        http.csrf(AbstractHttpConfigurer::disable)
+        http.csrf(csrf -> csrf
+                        .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                        .requireCsrfProtectionMatcher(SecurityConfig::requiresCsrfProtection))
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a.anyRequest().permitAll());
         return http.build();
@@ -42,7 +42,9 @@ public class SecurityConfig {
     @Bean
     @Profile("secure")
     SecurityFilterChain secureSecurityFilterChain(HttpSecurity http) throws Exception {
-        http.csrf(AbstractHttpConfigurer::disable)
+        http.csrf(csrf -> csrf
+                        .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                        .requireCsrfProtectionMatcher(SecurityConfig::requiresCsrfProtection))
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
@@ -76,5 +78,21 @@ public class SecurityConfig {
                             jwtToken, authorities);
                 })));
         return http.build();
+    }
+
+    static boolean requiresCsrfProtection(jakarta.servlet.http.HttpServletRequest request) {
+        String method = request.getMethod();
+        boolean stateChanging = !"GET".equalsIgnoreCase(method)
+                && !"HEAD".equalsIgnoreCase(method)
+                && !"OPTIONS".equalsIgnoreCase(method)
+                && !"TRACE".equalsIgnoreCase(method);
+        if (!stateChanging) {
+            return false;
+        }
+
+        String authorization = request.getHeader("Authorization");
+        return authorization == null
+                || authorization.length() < 7
+                || !authorization.regionMatches(true, 0, "Bearer ", 0, 7);
     }
 }
