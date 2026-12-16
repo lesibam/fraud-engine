@@ -68,6 +68,10 @@ spring:
         pull-model-strategy: NEVER
 
 server:
+  # Behind an ingress/LB all client IPs arrive as the proxy's — honour X-Forwarded-For
+  # so the per-IP rate limiter (RateLimitFilter) keys on the real client, not the proxy.
+  # Only safe when the ingress is the sole entry path (NetworkPolicy/ingress always in path).
+  forward-headers-strategy: framework
   port: ${PORT:11080}
   shutdown: graceful
   ssl:

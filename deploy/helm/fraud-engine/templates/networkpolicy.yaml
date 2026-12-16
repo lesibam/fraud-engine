@@ -33,4 +33,9 @@ spec:
     - ports:
         - port: 443
           protocol: TCP
+    # In-cluster OIDC provider (secure profile JWK/issuer calls). Remove if your
+    # IdP is external on 443, or restrict to its namespace/pod selector.
+    - ports:
+        - port: 8080
+          protocol: TCP
 {{- end }}
