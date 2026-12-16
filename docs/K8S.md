@@ -12,6 +12,36 @@ Manifests live in `deploy/k8s/` (kustomize):
   (StatefulSet, local-path PVC, scram auth) and single-node KRaft Kafka (RF=1) plus the
   topic-init Job. **Not for production data** — mirrors Compose semantics for local parity.
 
+## Topology
+
+```mermaid
+flowchart TB
+    ING["Ingress · TLS<br/>fraud.example.internal"]
+    subgraph NS["namespace: fraud-engine"]
+        SVC["Service :11080"]
+        A1["App replica"]
+        A2["App replica"]
+        PG[("PostgreSQL<br/>managed HA in prod")]
+        KF["Kafka<br/>transactions / flags / DLT"]
+        KC["Keycloak<br/>(secure profile)"]
+    end
+    subgraph OBS["namespace: observability"]
+        PROM["Prometheus"]
+        ALLOY["Alloy DaemonSet"]
+        LOKI[("Loki")]
+        GRAF["Grafana"]
+        AM["Alertmanager"]
+    end
+    ING --> SVC --> A1 & A2
+    A1 --> PG & KF & KC
+    A2 --> PG & KF & KC
+    PROM -->|"scrape /actuator/prometheus"| SVC
+    A1 & A2 -.->|"pod logs (JSON)"| ALLOY
+    ALLOY --> LOKI
+    GRAF --> PROM & LOKI
+    PROM --> AM
+```
+
 ## Smoke-tested (kind, 2026-12-14)
 
 ```bash

@@ -14,6 +14,28 @@ or an API client. Contracts: [`contracts/openapi.yaml`](../contracts/openapi.yam
 | **C. Sync API** | `POST /api/v1/evaluations` | evaluate now, return decision + evidence | stable `transactionId`/`externalId` for idempotent retries |
 | **D. Feedback** | `POST /api/v1/fraud/evaluations/{id}/outcome` | store ground truth (ML labels, rule performance) | append-only; record when known (chargeback/confirmed-fraud/cleared) |
 
+```mermaid
+flowchart LR
+    subgraph BANK["Bank systems"]
+        CAT["Categorization service"]
+        PAY["Payment channels"]
+        CASE["Case management / downstream consumers"]
+        OPS["Operator UI users"]
+    end
+    subgraph ENGINE["fraud-engine"]
+        CONS["Kafka consumer<br/>customerId-keyed"]
+        API["REST /api/v1"]
+        RELAY["Outbox relay"]
+        DB[("PostgreSQL<br/>evaluations · flags · outbox")]
+    end
+    CAT -->|"fraud.transactions.categorized.v1"| CONS
+    PAY -->|"POST /evaluations"| API
+    OPS --> API
+    CONS --> DB
+    API --> DB
+    DB --> RELAY -->|"fraud.flags.raised.v1<br/>dedupe on evaluationId"| CASE
+```
+
 ## 2. Identity & authorisation (service-to-service)
 
 Use OAuth2 `client_credentials` against the bank Keycloak realm (`fraud`). Least-privilege scopes:

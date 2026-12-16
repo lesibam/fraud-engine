@@ -82,6 +82,16 @@ docker compose --profile observability up -d prometheus grafana loki alloy alert
 # Grafana http://localhost:13000  Prometheus http://localhost:19090  Loki http://localhost:13100
 ```
 
+```mermaid
+flowchart LR
+    APP["fraud-engine pods<br/>JSON logs · /actuator/prometheus"]
+    APP -->|"tail (file / pod logs)"| ALLOY["Alloy"]
+    ALLOY --> LOKI[("Loki<br/>correlationId / traceId metadata")]
+    APP -->|"scrape 15s"| PROM["Prometheus<br/>fraud_* metrics"]
+    PROM -->|"12 alert rules"| AM["Alertmanager"]
+    GRAF["Grafana<br/>Operations dashboard · Explore"] --> PROM & LOKI
+```
+
 ### D. Bank-wide integration contracts ✅
 - `contracts/openapi.yaml` — REST API (`/api/v1`), security schemes (OAuth2 client-credentials
   + PKCE browser flow, existing `fraud:read|write|admin` scopes), RFC 9457 errors, correlation headers.

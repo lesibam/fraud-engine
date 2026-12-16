@@ -47,9 +47,36 @@ Postgres ~18 MiB, Kafka ~320 MiB.
 Hexagonal layers in one Maven module, enforced by ArchUnit (`domain` → pure Java only;
 `application` → use cases/engine, no framework; `adapter.in/out`; `config` wiring only):
 
-```
-config ──► adapter.in (kafka·rest·ui) ──► application ──► domain
-        └─► adapter.out (persistence) ──┘
+```mermaid
+flowchart LR
+    subgraph CFG["config — wiring only"]
+        W["RuleEngineConfig · SecurityConfig · KafkaConfig"]
+    end
+    subgraph IN["adapter.in"]
+        KIN["Kafka listener<br/>fraud.transactions.categorized.v1"]
+        REST["REST API /api/v1<br/>operator UI"]
+    end
+    subgraph APP["application — use cases + engine"]
+        UC["Evaluate · Replay · Outcomes"]
+        ENG["RuleEngineImpl<br/>history loaded once"]
+    end
+    subgraph DOM["domain — pure Java"]
+        RULES["8 code rules + declarative YAML rules"]
+        SNAP["Immutable history snapshot"]
+    end
+    subgraph OUT["adapter.out"]
+        PG[("PostgreSQL<br/>evaluations · flags · outbox")]
+        KOUT["Flag publisher<br/>fraud.flags.raised.v1"]
+        ML["ONNX scorer · LLM analyst<br/>(optional, off by default)"]
+    end
+    W --> KIN & REST & OUT
+    KIN --> UC
+    REST --> UC
+    UC --> ENG --> RULES
+    ENG --> SNAP
+    UC --> PG
+    PG -.->|"outbox relay"| KOUT
+    ENG -.-> ML
 ```
 
 Key decisions (see ADRs): rules are pure functions over an immutable history snapshot; rules
