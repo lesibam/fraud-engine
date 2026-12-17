@@ -92,7 +92,10 @@ public record DeclarativeRuleSpec(
             "habitualHour", "distinctCountries", "structuringCount", "amountModulo",
             "channelChanged", "duplicateAmountMerchantCount",
             // Phase B1 auth facts
-            "failedAttemptCount", "authEventWithin", "minutesSinceAuthEvent");
+            "failedAttemptCount", "authEventWithin", "minutesSinceAuthEvent",
+            // Phase B2/C cross-customer + profile facts
+            "merchantRecentCount", "merchantRecentSum", "sharedDeviceCustomerCount",
+            "countryShare", "merchantConcentration");
 
     /** Facts that are meaningless without a window (validation requires one). */
     private static final Set<String> WINDOWED_FACTS = Set.of(

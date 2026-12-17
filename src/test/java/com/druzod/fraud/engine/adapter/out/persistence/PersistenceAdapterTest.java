@@ -528,7 +528,7 @@ class PersistenceAdapterTest {
         seedAggregateFixture();
         var stats = evaluationRepository.hitStats(Duration.ofDays(1));
         // all seeded rules present: 8 code + 10 catalogue (V9/V10) + 5 Phase B1 auth (V11), disabled/SHADOW
-        assertThat(stats).hasSize(23); // 8 code + 10 catalogue + 5 Phase B1 auth (V11)
+        assertThat(stats).hasSize(27); // 8 code + 10 catalogue + 5 auth (V11) + 4 cross-customer (V12)
         assertThat(stats.get(new RuleId("night-time-high-value")).fired()).isZero();
         assertThat(stats.get(new RuleId("high-value-new-merchant")).fired()).isZero();
         var velocity = stats.get(new RuleId("velocity-count"));
@@ -567,7 +567,10 @@ class PersistenceAdapterTest {
                 "card-not-present-anomaly", "round-amount-high-value",
                 // Phase B1 auth rules (V11): disabled SHADOW like the other declarative seeds
                 "multiple-failed-logins", "failed-payment-burst", "password-reset-then-payment",
-                "new-device-then-payment", "beneficiary-added-then-payment");
+                "new-device-then-payment", "beneficiary-added-then-payment",
+                // Phase B2/C cross-customer rules (V12)
+                "merchant-velocity-anomaly", "shared-device-indicator", "unusual-country-share",
+                "beneficiary-concentration");
         // code rules: enabled ACTIVE; declarative YAML rules (V9): disabled SHADOW until enabled
         var declarativeIds = java.util.Set.of("night-time-high-value", "high-value-new-merchant",
                 "unusual-transaction-time", "dormant-account-activity", "geographic-velocity",
@@ -575,7 +578,10 @@ class PersistenceAdapterTest {
                 "card-not-present-anomaly", "round-amount-high-value",
                 // Phase B1 auth rules (V11): disabled SHADOW like the other declarative seeds
                 "multiple-failed-logins", "failed-payment-burst", "password-reset-then-payment",
-                "new-device-then-payment", "beneficiary-added-then-payment");
+                "new-device-then-payment", "beneficiary-added-then-payment",
+                // Phase B2/C cross-customer rules (V12)
+                "merchant-velocity-anomaly", "shared-device-indicator", "unusual-country-share",
+                "beneficiary-concentration");
         assertThat(all).filteredOn(d -> !declarativeIds.contains(d.ruleId().value()))
                 .allMatch(d -> d.version() == 1 && d.enabled() && d.mode() == RuleMode.ACTIVE);
         assertThat(all).filteredOn(d -> declarativeIds.contains(d.ruleId().value()))

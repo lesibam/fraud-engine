@@ -17,6 +17,7 @@ import com.druzod.fraud.engine.domain.rule.RuleOutcome;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -193,6 +194,91 @@ class DeclarativeRuleTest {
                         "op", "lte", "value", 20))));
         assertTrue(fired(minutes.evaluate(ctxWithAuth(subject, List.of(reset))))); // 15 min ago
         assertInstanceOf(RuleOutcome.NotFired.class, minutes.evaluate(ctxWithAuth(subject, List.of())));
+    }
+
+    // Phase B2/C cross-customer + profile facts.
+    private static RuleContext ctxFull(Transaction subject, List<Transaction> prior,
+                                       List<Transaction> merchantPrior,
+                                       List<com.druzod.fraud.engine.domain.model.DeviceCustomerRef> deviceUses) {
+        var history = new SnapshotCustomerHistory(prior, subject.occurredAt(),
+                subject.amount().currency(), List.of(), merchantPrior, deviceUses);
+        return new RuleContext(subject, new MapRuleParameters(Map.of()), history);
+    }
+
+    @Test
+    void merchantRecentCountAndSumWindowed() {
+        var countRule = rule(Map.of(
+                "id", "merchant-velocity-anomaly", "severity", "MEDIUM", "score", 35, "message", "m",
+                "signals", List.of("MERCHANT_GLOBAL_STATS"),
+                "all", List.of(Map.of("fact", "merchantRecentCount", "window", "PT1H",
+                        "op", "gte", "param", "minCount", "value", 3))));
+        var subject = txn("100.00", "ZAR", "MER-HOT", "ZA", "2026-12-13T10:00:00Z");
+        var priors = List.of(
+                txn("10.00", "ZAR", "MER-HOT", "ZA", "2026-12-13T09:30:00Z"),
+                txn("20.00", "ZAR", "MER-HOT", "ZA", "2026-12-13T09:45:00Z"),
+                txn("30.00", "ZAR", "MER-HOT", "ZA", "2026-12-13T09:59:00Z"),
+                txn("99.00", "ZAR", "MER-HOT", "ZA", "2026-12-13T08:00:00Z")); // outside PT1H
+        assertTrue(fired(countRule.evaluate(ctxFull(subject, List.of(), priors, List.of()))));
+
+        var sumRule = rule(Map.of(
+                "id", "merchant-sum", "severity", "MEDIUM", "score", 35, "message", "m",
+                "signals", List.of("MERCHANT_GLOBAL_STATS"),
+                "all", List.of(Map.of("fact", "merchantRecentSum", "window", "PT1H", "currency", "ZAR",
+                        "op", "gte", "value", 60))));
+        assertTrue(fired(sumRule.evaluate(ctxFull(subject, List.of(), priors, List.of())))); // 10+20+30=60
+    }
+
+    @Test
+    void sharedDeviceCustomersExcludesSubjectAndRespectsWindow() {
+        var deviceRule = rule(Map.of(
+                "id", "shared-device-indicator", "severity", "HIGH", "score", 45, "message", "m",
+                "signals", List.of("DEVICE_NETWORK"),
+                "all", List.of(Map.of("fact", "sharedDeviceCustomerCount", "window", "P7D",
+                        "op", "gte", "param", "minCustomers", "value", 3))));
+        var subject = txn("100.00", "ZAR", "MER-1", "ZA", "2026-12-13T10:00:00Z");
+        var at = Instant.parse("2026-12-12T10:00:00Z");
+        var uses = List.of(
+                new com.druzod.fraud.engine.domain.model.DeviceCustomerRef(new CustomerId("OTHER-1"), at),
+                new com.druzod.fraud.engine.domain.model.DeviceCustomerRef(new CustomerId("OTHER-2"), at),
+                new com.druzod.fraud.engine.domain.model.DeviceCustomerRef(new CustomerId("OTHER-3"), at),
+                new com.druzod.fraud.engine.domain.model.DeviceCustomerRef(new CustomerId("OTHER-1"), at.plusSeconds(60)), // dup customer
+                new com.druzod.fraud.engine.domain.model.DeviceCustomerRef(new CustomerId("CUST-1"), at), // subject themself
+                new com.druzod.fraud.engine.domain.model.DeviceCustomerRef(new CustomerId("OTHER-OLD"), at.minus(Duration.ofDays(30)))); // outside P7D
+        assertTrue(fired(deviceRule.evaluate(ctxFull(subject, List.of(), List.of(), uses))));
+    }
+
+    @Test
+    void countryShareAndMerchantConcentration() {
+        var subject = txn("24000.00", "ZAR", "MER-A", "ZA", "2026-12-13T10:00:00Z");
+        var priors = new java.util.ArrayList<Transaction>();
+        for (int i = 0; i < 10; i++) {
+            priors.add(txn("100.00", "ZAR", "MER-A", "ZA", "2026-12-12T10:" + (i < 10 ? "0" + i : i) + ":00Z"));
+        }
+        priors.add(txn("100.00", "ZAR", "MER-B", "GB", "2026-12-12T11:00:00Z")); // GB share 1/11 ≈ 0.0909
+        var shareRule = rule(Map.of(
+                "id", "unusual-country-share", "severity", "LOW", "score", 25, "message", "m",
+                "signals", List.of("RECENT_TRANSACTIONS"),
+                "all", List.of(
+                        Map.of("fact", "countryShare", "window", "P30D", "op", "lt", "param", "maxShare", "value", 0.1),
+                        Map.of("fact", "historyCount", "window", "P30D", "op", "gte", "value", 5))));
+        // ZA subject: share 0.9 → not < 0.1 → no fire
+        assertInstanceOf(RuleOutcome.NotFired.class, shareRule.evaluate(ctxFull(subject, priors, List.of(), List.of())));
+        var gbSubject = txn("24000.00", "ZAR", "MER-A", "GB", "2026-12-13T10:00:00Z");
+        assertTrue(fired(shareRule.evaluate(ctxFull(gbSubject, priors, List.of(), List.of())))); // GB share 1/11 < 0.1
+
+        var concentration = rule(Map.of(
+                "id", "beneficiary-concentration", "severity", "MEDIUM", "score", 35, "message", "m",
+                "signals", List.of("RECENT_TRANSACTIONS"),
+                "all", List.of(
+                        Map.of("fact", "merchantConcentration", "window", "PT24H", "op", "gte", "param", "minShare", "value", 0.8),
+                        Map.of("fact", "recentSum", "window", "PT24H", "op", "gte", "value", 20000, "currency", "ZAR"))));
+        // priors within PT24H of subject (Dec13 10:00): all Dec12 10:0x are >24h? Dec12 10:00 → Dec13 10:00 = exactly 24h; within() includes >= from.
+        var concPriors = List.of(
+                txn("9000.00", "ZAR", "MER-A", "ZA", "2026-12-13T09:00:00Z"),
+                txn("9000.00", "ZAR", "MER-A", "ZA", "2026-12-13T09:30:00Z"),
+                txn("9000.00", "ZAR", "MER-A", "ZA", "2026-12-13T09:45:00Z"),
+                txn("500.00", "ZAR", "MER-B", "ZA", "2026-12-13T09:15:00Z"));
+        assertTrue(fired(concentration.evaluate(ctxFull(subject, concPriors, List.of(), List.of())))); // 27000/27500 = 0.98
     }
 
     @Test

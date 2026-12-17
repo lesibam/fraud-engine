@@ -249,6 +249,14 @@ public final class DeclarativeRule implements FraudRule {
             case "failedAttemptCount" -> Optional.of(BigDecimal.valueOf(authCount(leaf, ctx)));
             case "authEventWithin" -> Optional.of(authWithin(leaf, ctx));
             case "minutesSinceAuthEvent" -> minutesSinceAuthEvent(leaf, ctx);
+            case "merchantRecentCount" -> Optional.of(BigDecimal.valueOf(
+                    ctx.history().merchantPrior().stream()
+                            .filter(t -> !t.occurredAt().isBefore(ctx.transaction().occurredAt().minus(leaf.window())))
+                            .count()));
+            case "merchantRecentSum" -> Optional.of(merchantRecentSum(leaf, ctx));
+            case "sharedDeviceCustomerCount" -> Optional.of(BigDecimal.valueOf(sharedDeviceCustomers(leaf, ctx)));
+            case "countryShare" -> countryShare(leaf, ctx);
+            case "merchantConcentration" -> merchantConcentration(leaf, ctx);
             default -> Optional.empty();
         };
     }
@@ -399,6 +407,62 @@ public final class DeclarativeRule implements FraudRule {
         }
         return Optional.of((Object) BigDecimal.valueOf(
                 Duration.between(latest, ctx.transaction().occurredAt()).toMinutes()));
+    }
+
+    // --- Phase B2/C cross-customer + profile facts ---
+
+    private BigDecimal merchantRecentSum(DeclarativeRuleSpec.Leaf leaf, RuleContext ctx) {
+        var currency = leaf.currency() != null ? leaf.currency() : ctx.transaction().amount().currency();
+        var from = ctx.transaction().occurredAt().minus(leaf.window());
+        var sum = BigDecimal.ZERO;
+        for (var t : ctx.history().merchantPrior()) {
+            if (!t.occurredAt().isBefore(from) && t.amount().currency().equalsIgnoreCase(currency)) {
+                sum = sum.add(t.amount().amount());
+            }
+        }
+        return sum;
+    }
+
+    private long sharedDeviceCustomers(DeclarativeRuleSpec.Leaf leaf, RuleContext ctx) {
+        var from = ctx.transaction().occurredAt().minus(leaf.window());
+        var subjectCustomer = ctx.transaction().customerId().value();
+        return ctx.history().deviceUses().stream()
+                .filter(d -> !d.occurredAt().isBefore(from))
+                .map(d -> d.customerId().value())
+                .filter(id -> !id.equals(subjectCustomer))
+                .distinct()
+                .count();
+    }
+
+    private Optional<Object> countryShare(DeclarativeRuleSpec.Leaf leaf, RuleContext ctx) {
+        var window = leaf.window() != null ? leaf.window() : Duration.ofDays(30);
+        var priors = ctx.history().within(window);
+        if (priors.isEmpty()) {
+            return Optional.empty();
+        }
+        var subjectCountry = ctx.transaction().country();
+        long same = priors.stream().filter(t -> t.country().equals(subjectCountry)).count();
+        var share = BigDecimal.valueOf(same).divide(BigDecimal.valueOf(priors.size()), 6, java.math.RoundingMode.HALF_UP);
+        return Optional.of(share);
+    }
+
+    private Optional<Object> merchantConcentration(DeclarativeRuleSpec.Leaf leaf, RuleContext ctx) {
+        var currency = leaf.currency() != null ? leaf.currency() : ctx.transaction().amount().currency();
+        var from = ctx.transaction().occurredAt().minus(leaf.window());
+        var total = BigDecimal.ZERO;
+        var toSubjectMerchant = BigDecimal.ZERO;
+        for (var t : ctx.history().within(leaf.window())) {
+            if (t.amount().currency().equalsIgnoreCase(currency)) {
+                total = total.add(t.amount().amount());
+                if (t.merchantId().equals(ctx.transaction().merchantId())) {
+                    toSubjectMerchant = toSubjectMerchant.add(t.amount().amount());
+                }
+            }
+        }
+        if (total.signum() == 0) {
+            return Optional.empty();
+        }
+        return Optional.of((Object) toSubjectMerchant.divide(total, 6, java.math.RoundingMode.HALF_UP));
     }
 
     /** Prior txns in window with same merchant, amount and currency as the subject (TXN013 proxy). */

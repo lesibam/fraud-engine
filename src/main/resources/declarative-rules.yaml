@@ -260,3 +260,71 @@ rules:
         param: minAmount
         value: 5000
         currency: ZAR
+
+  # --- Phase B2/C cross-customer + profile rules (2026-12-17): seeded disabled/SHADOW in V12. ---
+  # MER001 (proxy): abnormal velocity AT the merchant across all customers.
+  - id: merchant-velocity-anomaly
+    version: 1
+    severity: MEDIUM
+    score: 35
+    message: "Unusually high transaction volume at this merchant in the last hour."
+    signals: [MERCHANT_GLOBAL_STATS]
+    all:
+      - fact: merchantRecentCount
+        window: PT1H
+        op: gte
+        param: minCount
+        value: 50
+
+  # NETWORK: subject device shared by several other customers (device farm / ban evasion).
+  - id: shared-device-indicator
+    version: 1
+    severity: HIGH
+    score: 45
+    message: "This device was also used by multiple other customers in the last 7 days."
+    signals: [DEVICE_NETWORK]
+    all:
+      - fact: sharedDeviceCustomerCount
+        window: P7D
+        op: gte
+        param: minCustomers
+        value: 3
+
+  # GEO002: subject country is rare in this customer's own history.
+  - id: unusual-country-share
+    version: 1
+    severity: LOW
+    score: 25
+    message: "This country is unusual for this customer (low historical share)."
+    signals: [RECENT_TRANSACTIONS]
+    all:
+      - fact: countryShare
+        window: P30D
+        op: lt
+        param: maxShare
+        value: 0.1
+      - fact: historyCount
+        window: P30D
+        op: gte
+        param: minHistory
+        value: 5
+
+  # BEN009 (proxy): spend concentrated on one merchant and large in aggregate.
+  - id: beneficiary-concentration
+    version: 1
+    severity: MEDIUM
+    score: 35
+    message: "Spend concentrated on a single merchant in the last 24 hours."
+    signals: [RECENT_TRANSACTIONS]
+    all:
+      - fact: merchantConcentration
+        window: PT24H
+        op: gte
+        param: minShare
+        value: 0.8
+      - fact: recentSum
+        window: PT24H
+        op: gte
+        param: minSum
+        value: 20000
+        currency: ZAR
