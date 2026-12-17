@@ -1,0 +1,30 @@
+# Dependabot: weekly version-update PRs for Maven + GitHub Actions.
+# This is the operating supply-chain path while OWASP/NVD is blocked without an
+# API key (see docs/qa/PRODUCTION_LITE_REPORT.md CVE section): updates land as
+# reviewable PRs instead of a quarterly scan report.
+version: 2
+updates:
+  - package-ecosystem: "maven"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      production-dependencies:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      actions:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"

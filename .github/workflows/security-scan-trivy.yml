@@ -1,0 +1,52 @@
+name: Security Scan (Trivy, manual)
+
+# Manual-only Trivy filesystem scan — the operating CVE path while OWASP
+# dependency-check is blocked on NVD API rate limits without an API key
+# (see docs/qa/PRODUCTION_LITE_REPORT.md). Report-only: --exit-code 0, findings
+# are uploaded as an artifact for human triage; Dependabot (dependabot.yml)
+# lands the fixes as reviewable PRs. Trivy runs as a plain docker step — no
+# third-party GitHub Action to pin or trust beyond the ghcr.io image.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trivy-fs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Trivy filesystem scan (HIGH/CRITICAL, report only)
+        continue-on-error: true
+        run: |
+          mkdir -p trivy-report
+          docker run --rm \
+            -v "$PWD:/repo" -v "$PWD/trivy-report:/report" \
+            ghcr.io/aquasecurity/trivy:0.58.2 fs \
+            --severity HIGH,CRITICAL \
+            --exit-code 0 \
+            --format json \
+            --output /report/trivy-fs.json \
+            /repo
+          docker run --rm \
+            -v "$PWD:/repo" -v "$PWD/trivy-report:/report" \
+            ghcr.io/aquasecurity/trivy:0.58.2 fs \
+            --severity HIGH,CRITICAL \
+            --exit-code 0 \
+            --format table \
+            --output /report/trivy-fs.txt \
+            /repo
+          cat trivy-report/trivy-fs.txt || true
+
+      - name: Upload Trivy report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-fs-report
+          path: trivy-report/
+          if-no-files-found: warn
