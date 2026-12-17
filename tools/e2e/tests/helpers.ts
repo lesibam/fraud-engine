@@ -78,6 +78,7 @@ export async function putRule(
 ): Promise<any> {
   const current = await getRule(request, ruleId);
   const res = await request.put(`/api/v1/rules/${ruleId}`, {
+    headers: { Authorization: 'Bearer e2e-probe' },
     data: {
       enabled: patch.enabled ?? current.enabled,
       mode: patch.mode ?? current.mode,

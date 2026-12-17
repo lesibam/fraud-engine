@@ -25,12 +25,26 @@ function fmtTime(iso) {
 
 /* RFC 9457 problem+json: {title, status, detail, errors?:[{field,message}]} */
 async function fetchJson(url, options = {}) {
+  const xsrfCookie = () =>
+    document.cookie.split("; ").find((c) => c.startsWith("XSRF-TOKEN="));
   const doFetch = () => {
     const headers = { ...(options.headers || {}) };
-    if (authState.accessToken) headers.Authorization = `Bearer ${authState.accessToken}`;
+    if (authState.accessToken) {
+      headers.Authorization = `Bearer ${authState.accessToken}`;
+    } else {
+      // CSRF cookie echo (SecurityConfig CookieCsrfTokenRepository): state-changing
+      // requests without a Bearer token must present the XSRF-TOKEN cookie value.
+      const xsrf = xsrfCookie();
+      if (xsrf) headers["X-XSRF-TOKEN"] = decodeURIComponent(xsrf.slice("XSRF-TOKEN=".length));
+    }
     return fetch(url, { ...options, headers });
   };
   let res = await doFetch();
+  // First state-changing request in local mode arrives before the server has issued
+  // an XSRF-TOKEN cookie (it sets one on the 403 response): retry once with it.
+  if (res.status === 403 && !authState.accessToken && xsrfCookie()) {
+    res = await doFetch();
+  }
   if (res.status === 401 && authState.enabled && authState.refreshToken) {
     if (await refreshAccessToken()) res = await doFetch();
   }
