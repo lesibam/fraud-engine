@@ -33,6 +33,9 @@ public class SecurityConfig {
     SecurityFilterChain localSecurityFilterChain(HttpSecurity http) throws Exception {
         http.csrf(csrf -> csrf
                         .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                        // SPA cookie pattern: raw X-XSRF-TOKEN header echo (app.js), not XOR-masked
+                        // (the default Xor handler rejects the raw cookie value the UI sends).
+                        .csrfTokenRequestHandler(new org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler())
                         .requireCsrfProtectionMatcher(SecurityConfig::requiresCsrfProtection))
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a.anyRequest().permitAll());
@@ -44,6 +47,9 @@ public class SecurityConfig {
     SecurityFilterChain secureSecurityFilterChain(HttpSecurity http) throws Exception {
         http.csrf(csrf -> csrf
                         .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                        // SPA cookie pattern: raw X-XSRF-TOKEN header echo (app.js), not XOR-masked
+                        // (the default Xor handler rejects the raw cookie value the UI sends).
+                        .csrfTokenRequestHandler(new org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler())
                         .requireCsrfProtectionMatcher(SecurityConfig::requiresCsrfProtection))
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a
