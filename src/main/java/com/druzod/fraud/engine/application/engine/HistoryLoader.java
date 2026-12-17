@@ -16,4 +16,14 @@ public interface HistoryLoader {
     CustomerHistory load(CustomerId customerId, Instant occurredAt, Set<Signal> signals,
                          com.druzod.fraud.engine.domain.model.TransactionId subjectTransactionId,
                          String subjectCurrency);
+
+    /**
+     * Phase B2/C overload carrying the full subject transaction (merchant/device for
+     * cross-customer signals). Default delegates to the 5-arg form (merchant/device
+     * signals then load empty) so existing test doubles remain valid.
+     */
+    default CustomerHistory load(com.druzod.fraud.engine.domain.model.Transaction subject, Set<Signal> signals) {
+        return load(subject.customerId(), subject.occurredAt(), signals, subject.id(),
+                subject.amount().currency());
+    }
 }

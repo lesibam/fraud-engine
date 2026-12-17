@@ -103,9 +103,7 @@ public final class RuleEngineImpl implements RuleEngine {
                     Signal.BASELINE_STATS, Signal.LAST_LOCATION));
         }
 
-        var history = historyLoader.load(
-                transaction.customerId(), transaction.occurredAt(), signals,
-                transaction.id(), transaction.amount().currency());
+        var history = historyLoader.load(transaction, signals);
 
         List<RuleOutcome> outcomes = new ArrayList<>();
         List<FraudFlag> flags = new ArrayList<>();

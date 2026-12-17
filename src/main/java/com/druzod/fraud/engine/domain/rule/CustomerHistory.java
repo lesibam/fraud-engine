@@ -37,4 +37,19 @@ public interface CustomerHistory {
 
     /** True when no history was loaded because no enabled rule asked for it. */
     boolean isEmpty();
+
+    /** Auth/attempt events in the lookback window, ascending (Phase B1; empty unless AUTH_EVENTS requested). */
+    default java.util.List<com.druzod.fraud.engine.domain.model.AuthAttempt> authAttempts() {
+        return java.util.List.of();
+    }
+
+    /** Prior transactions for the subject merchant across all customers (Phase B2; empty unless MERCHANT_GLOBAL_STATS requested). */
+    default java.util.List<Transaction> merchantPrior() {
+        return java.util.List.of();
+    }
+
+    /** Uses of the subject device by any customer (Phase B2; empty unless DEVICE_NETWORK requested). */
+    default java.util.List<com.druzod.fraud.engine.domain.model.DeviceCustomerRef> deviceUses() {
+        return java.util.List.of();
+    }
 }

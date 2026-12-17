@@ -1,6 +1,8 @@
 package com.druzod.fraud.engine.domain.port;
 
 import com.druzod.fraud.engine.domain.model.CustomerId;
+import com.druzod.fraud.engine.domain.model.DeviceCustomerRef;
+import com.druzod.fraud.engine.domain.model.MerchantId;
 import com.druzod.fraud.engine.domain.model.Transaction;
 import com.druzod.fraud.engine.domain.model.TransactionId;
 
@@ -44,4 +46,24 @@ public interface TransactionRepositoryPort {
 
     /** Replay paging: ids with occurredAt in [from,to], ordered by id ascending, strictly after {@code afterId} (null = from start), capped at {@code limit}. */
     List<TransactionId> findIdsOccurredBetween(Instant from, Instant to, int limit, TransactionId afterId);
+
+    /**
+     * Phase B2: newest {@code limit} transactions for a merchant (ALL customers) with
+     * {@code fromInclusive <= occurredAt <= toInclusive}, ascending order. The JPA
+     * adapter pushes DESC+LIMIT into the query. Default (test doubles): empty.
+     */
+    default List<Transaction> findByMerchantBetween(MerchantId merchantId, Instant fromInclusive,
+                                                    Instant toInclusive, int limit) {
+        return List.of();
+    }
+
+    /**
+     * Phase B2: (customer, occurredAt) for uses of {@code deviceId} in the window —
+     * one ref per transaction row (callers dedupe/count distinct customers as needed).
+     * Default (test doubles): empty.
+     */
+    default List<DeviceCustomerRef> findCustomerIdsByDevice(String deviceId, Instant fromInclusive,
+                                                            Instant toInclusive) {
+        return List.of();
+    }
 }

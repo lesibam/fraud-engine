@@ -29,8 +29,18 @@ public final class SnapshotCustomerHistory implements CustomerHistory {
     private final List<Transaction> prior; // occurredAt ascending, != subject, not after reference
     private final Instant reference;
     private final String currency;
+    private final List<com.druzod.fraud.engine.domain.model.AuthAttempt> authAttempts;
+    private final List<Transaction> merchantPrior;
+    private final List<com.druzod.fraud.engine.domain.model.DeviceCustomerRef> deviceUses;
 
     public SnapshotCustomerHistory(List<Transaction> prior, Instant reference, String currency) {
+        this(prior, reference, currency, List.of(), List.of(), List.of());
+    }
+
+    public SnapshotCustomerHistory(List<Transaction> prior, Instant reference, String currency,
+                                   List<com.druzod.fraud.engine.domain.model.AuthAttempt> authAttempts,
+                                   List<Transaction> merchantPrior,
+                                   List<com.druzod.fraud.engine.domain.model.DeviceCustomerRef> deviceUses) {
         this.reference = reference;
         this.currency = currency == null ? "XXX" : currency;
         var copy = prior.stream()
@@ -38,6 +48,32 @@ public final class SnapshotCustomerHistory implements CustomerHistory {
                 .sorted(Comparator.comparing(Transaction::occurredAt))
                 .toList();
         this.prior = Collections.unmodifiableList(copy);
+        this.authAttempts = Collections.unmodifiableList(authAttempts.stream()
+                .filter(a -> !a.occurredAt().isAfter(reference))
+                .sorted(Comparator.comparing(com.druzod.fraud.engine.domain.model.AuthAttempt::occurredAt))
+                .toList());
+        this.merchantPrior = Collections.unmodifiableList(merchantPrior.stream()
+                .filter(t -> !t.occurredAt().isAfter(reference))
+                .sorted(Comparator.comparing(Transaction::occurredAt))
+                .toList());
+        this.deviceUses = Collections.unmodifiableList(deviceUses.stream()
+                .filter(d -> !d.occurredAt().isAfter(reference))
+                .toList());
+    }
+
+    @Override
+    public List<com.druzod.fraud.engine.domain.model.AuthAttempt> authAttempts() {
+        return authAttempts;
+    }
+
+    @Override
+    public List<Transaction> merchantPrior() {
+        return merchantPrior;
+    }
+
+    @Override
+    public java.util.List<com.druzod.fraud.engine.domain.model.DeviceCustomerRef> deviceUses() {
+        return deviceUses;
     }
 
     public static SnapshotCustomerHistory empty(Instant reference, String currency) {
@@ -113,6 +149,6 @@ public final class SnapshotCustomerHistory implements CustomerHistory {
 
     @Override
     public boolean isEmpty() {
-        return prior.isEmpty();
+        return prior.isEmpty() && authAttempts.isEmpty() && merchantPrior.isEmpty() && deviceUses.isEmpty();
     }
 }

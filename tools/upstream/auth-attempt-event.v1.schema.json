@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "fraud.auth.attempts.v1",
+  "title": "AuthAttemptEvent v1",
+  "description": "Auth/attempt events consumed by AuthAttemptEventListener (Phase B1). Keyed by customerId. eventId is the idempotency key; occurredAt is the event time used for rule windows.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["eventId", "schemaVersion", "customerId", "type", "occurredAt"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "customerId": { "type": "string", "minLength": 1 },
+    "type": {
+      "type": "string",
+      "enum": ["LOGIN_FAILED", "LOGIN_SUCCESS", "PAYMENT_FAILED", "PASSWORD_RESET", "DEVICE_REGISTERED", "PROFILE_CHANGED", "BENEFICIARY_ADDED", "SIM_CHANGED"]
+    },
+    "deviceId": { "type": ["string", "null"] },
+    "occurredAt": { "type": "string", "format": "date-time" }
+  }
+}

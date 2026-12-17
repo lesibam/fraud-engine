@@ -3,6 +3,7 @@ package com.druzod.fraud.engine.adapter.out.persistence.adapter;
 import com.druzod.fraud.engine.adapter.out.persistence.mapper.PersistenceMapper;
 import com.druzod.fraud.engine.adapter.out.persistence.repository.TransactionJpaRepository;
 import com.druzod.fraud.engine.domain.model.CustomerId;
+import com.druzod.fraud.engine.domain.model.MerchantId;
 import com.druzod.fraud.engine.domain.model.Transaction;
 import com.druzod.fraud.engine.domain.model.TransactionId;
 import com.druzod.fraud.engine.domain.port.TransactionRepositoryPort;
@@ -99,6 +100,62 @@ public class TransactionPersistenceAdapter implements TransactionRepositoryPort 
         var newestFirst = query.getResultList();
         java.util.Collections.reverse(newestFirst);
         return newestFirst.stream().map(PersistenceMapper::toDomain).toList();
+    }
+
+    /** Phase B2: subject merchant across all customers, DESC+LIMIT then reversed (same pattern as findHistoryBefore). */
+    @Override
+    @Transactional(readOnly = true)
+    public List<Transaction> findByMerchantBetween(MerchantId merchantId, Instant fromInclusive,
+                                                   Instant toInclusive, int limit) {
+        if (limit < 1 || merchantId == null) {
+            return List.of();
+        }
+        var newestFirst = entityManager.createQuery("""
+                        SELECT t FROM TransactionEntity t
+                        WHERE t.merchantId = :merchantId
+                          AND t.occurredAt >= :fromInclusive
+                          AND t.occurredAt <= :toInclusive
+                        ORDER BY t.occurredAt DESC
+                        """, com.druzod.fraud.engine.adapter.out.persistence.entity.TransactionEntity.class)
+                .setParameter("merchantId", merchantId.value())
+                .setParameter("fromInclusive", fromInclusive)
+                .setParameter("toInclusive", toInclusive)
+                .setMaxResults(limit)
+                .getResultList();
+        java.util.Collections.reverse(newestFirst);
+        return newestFirst.stream().map(PersistenceMapper::toDomain).toList();
+    }
+
+    /** Phase B2: device uses as (customer, occurredAt) refs, newest 1000 kept, ascending. */
+    @Override
+    @Transactional(readOnly = true)
+    @SuppressWarnings("unchecked")
+    public List<com.druzod.fraud.engine.domain.model.DeviceCustomerRef> findCustomerIdsByDevice(
+            String deviceId, Instant fromInclusive, Instant toInclusive) {
+        if (deviceId == null || deviceId.isBlank()) {
+            return List.of();
+        }
+        var rows = (List<Object[]>) entityManager.createNativeQuery("""
+                        SELECT t.customer_id, t.occurred_at FROM "transaction" t
+                        WHERE t.device_id = :deviceId
+                          AND t.occurred_at >= :fromInclusive
+                          AND t.occurred_at <= :toInclusive
+                        ORDER BY t.occurred_at DESC
+                        LIMIT 1000
+                        """)
+                .setParameter("deviceId", deviceId)
+                .setParameter("fromInclusive", Timestamp.from(fromInclusive))
+                .setParameter("toInclusive", Timestamp.from(toInclusive))
+                .getResultList();
+        var refs = new java.util.ArrayList<com.druzod.fraud.engine.domain.model.DeviceCustomerRef>(rows.size());
+        for (int i = rows.size() - 1; i >= 0; i--) {
+            Object[] row = rows.get(i);
+            refs.add(new com.druzod.fraud.engine.domain.model.DeviceCustomerRef(
+                    new CustomerId((String) row[0]),
+                    row[1] instanceof Instant instant ? instant
+                            : ((java.sql.Timestamp) row[1]).toInstant()));
+        }
+        return refs;
     }
 
     @Override

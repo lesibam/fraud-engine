@@ -32,6 +32,9 @@ public interface EvaluationMetricsPort {
     /** A Kafka inbound record was received; outcome: processed | duplicate | invalid. */
     default void kafkaEvent(String outcome) { }
 
+    /** An auth-attempt event was handled; outcome: recorded | duplicate | invalid (Phase B1). */
+    default void authAttempt(String outcome) { }
+
     /** A record was routed to the DLT; reason: invalid-payload | exhausted-retries. */
     default void kafkaDltRouted(String reason) { }
 

@@ -9,5 +9,11 @@ public enum Signal {
     /** Aggregate baseline stats (median/mean amount, typical hours). */
     BASELINE_STATS,
     /** The customer's previous transaction location and time. */
-    LAST_LOCATION
+    LAST_LOCATION,
+    /** Auth/attempt events for this customer within the lookback window (Phase B1). */
+    AUTH_EVENTS,
+    /** This merchant's transactions across ALL customers within the lookback window (Phase B2). */
+    MERCHANT_GLOBAL_STATS,
+    /** (Customer, occurredAt) pairs for uses of the subject transaction's device (Phase B2). */
+    DEVICE_NETWORK
 }

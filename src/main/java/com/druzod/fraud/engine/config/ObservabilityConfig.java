@@ -87,6 +87,11 @@ public class ObservabilityConfig {
         }
 
         @Override
+        public void authAttempt(String outcome) {
+            registry.counter("fraud.auth.attempts", "outcome", outcome).increment();
+        }
+
+        @Override
         public void kafkaDltRouted(String reason) {
             registry.counter("fraud.kafka.dlt", "reason", reason).increment();
         }

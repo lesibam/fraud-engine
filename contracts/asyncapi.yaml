@@ -35,8 +35,31 @@ channels:
       operationId: publishFlagRaised
       message:
         $ref: '#/components/messages/FlagRaised'
+  fraud.auth.attempts.v1:
+    description: Auth/attempt events in (producer = bank auth stack; keyed by customerId, Phase B1)
+    subscribe:
+      operationId: receiveAuthAttempt
+      message:
+        $ref: '#/components/messages/AuthAttempt'
+  fraud.auth.attempts.v1.dlt:
+    description: Dead-letter topic for invalid auth-attempt payloads
+    subscribe:
+      operationId: receiveAuthAttemptDlt
+      message:
+        $ref: '#/components/messages/AuthAttempt'
 components:
   messages:
+    AuthAttempt:
+      name: AuthAttempt
+      title: Auth attempt event
+      contentType: application/json
+      payload:
+        $ref: '../tools/upstream/auth-attempt-event.v1.schema.json'
+      headers:
+        type: object
+        properties:
+          correlationId: { type: string }
+          traceparent: { type: string }
     CategorizedTransaction:
       name: CategorizedTransaction
       title: Categorized transaction
