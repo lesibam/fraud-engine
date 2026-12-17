@@ -119,10 +119,15 @@ story, and what happens when you're declined — is in
 
 ## Adding a ninth rule
 
+27 rules are seeded in total: the 8 code rules above plus 19 declarative YAML rules
+(10 catalogue-adoption, 5 auth-signal Phase B1, 4 cross-customer Phase B2/C — all
+disabled/SHADOW until measured; see `docs/RULE_CATALOGUE_GAP_ANALYSIS.md`).
+
 **Quick path — declarative YAML** (no Java): add an entry to
 `src/main/resources/declarative-rules.yaml` (condition tree over named facts:
 amount, hour, velocity counts/sums, merchant familiarity, median ratios, structuring
-bands, …), seed a disabled `rule_definition` row (Flyway), restart, then enable via the
+bands, auth-event counts, merchant-global and device-network aggregates, country
+share, …), seed a disabled `rule_definition` row (Flyway), restart, then enable via the
 admin API. Thresholds can reference `rule_definition.params` (`param:`) for no-redeploy
 tuning. Full reference: [docs/DECLARATIVE_RULES.md](docs/DECLARATIVE_RULES.md).
 

@@ -26,7 +26,7 @@ rules:
     severity: HIGH                   # LOW | MEDIUM | HIGH | CRITICAL
     score: 25                        # 0..100 contribution
     message: "Human-readable reason shown in UI/audit."
-    signals: []                      # RECENT_TRANSACTIONS | MERCHANT_HISTORY | BASELINE_STATS | LAST_LOCATION
+    signals: []                      # RECENT_TRANSACTIONS | MERCHANT_HISTORY | BASELINE_STATS | LAST_LOCATION | AUTH_EVENTS | MERCHANT_GLOBAL_STATS | DEVICE_NETWORK
     all:                             # or: any: [...]  (nestable)
       - fact: hourUtc
         op: between                  # EQ NE GT GTE LT LTE IN NOT_IN BETWEEN IS_TRUE IS_FALSE
@@ -58,6 +58,14 @@ rules:
 | `amountModulo` | decimal | Amount remainder modulo option `modulo` (e.g. round-amount detection) |
 | `channelChanged` | bool | Channel differs from the previous transaction's channel |
 | `duplicateAmountMerchantCount` | int | Prior txns in `window` with same merchant + amount + currency as the subject |
+| `failedAttemptCount` | int | Auth attempts in `window` (required) of `type` (LOGIN_FAILED/PAYMENT_FAILED/ALL; signals: AUTH_EVENTS) |
+| `authEventWithin` | bool | An auth event of `type` exists within `window` before the subject (signals: AUTH_EVENTS) |
+| `minutesSinceAuthEvent` | decimal | Minutes since the latest auth event of `type` (unavailable when none; signals: AUTH_EVENTS) |
+| `merchantRecentCount` | int | Transactions at the subject merchant (all customers) within `window` (signals: MERCHANT_GLOBAL_STATS) |
+| `merchantRecentSum` | decimal | Sum of those merchant transactions in `window`, currency-filtered (signals: MERCHANT_GLOBAL_STATS) |
+| `sharedDeviceCustomerCount` | int | Distinct *other* customers using the subject device within `window` (signals: DEVICE_NETWORK) |
+| `countryShare` | decimal 0–1 | Share of priors in `window` (default P30D) in the subject's country; unavailable with no priors |
+| `merchantConcentration` | decimal 0–1 | Share of same-currency spend in `window` going to the subject merchant; unavailable when the total is 0 |
 
 Unavailable facts (no history, currency mismatch, missing window value) make the leaf
 **not pass** — the declarative equivalent of a code rule's `NotFired` on insufficient

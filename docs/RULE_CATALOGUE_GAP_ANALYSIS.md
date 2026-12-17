@@ -35,16 +35,39 @@ beneficiary graph, no auth/session events), and the `fraud-features-v1` vector (
 Plus the pre-existing declarative examples: `night-time-high-value` (TXN005-adjacent),
 `high-value-new-merchant` (BEN001/TXN010 twin).
 
+## Adopted Phase B1/B2-C (2026-12-17, seeded disabled/SHADOW, V11+V12)
+
+Phase B1 adds the auth-events ingestion path the table below asked for
+(`fraud.auth.attempts.v1` → `auth_attempt` → `AUTH_EVENTS` signal):
+
+| Catalogue | New rule id | Expression |
+|---|---|---|
+| ATO004 failed logins | `multiple-failed-logins` | `failedAttemptCount(LOGIN_FAILED, PT10M) ≥ param` |
+| PAY004 failed payments (real) | `failed-payment-burst` | `failedAttemptCount(PAYMENT_FAILED, PT10M) ≥ param ∧ amount ≤ param` |
+| ATO005/COR001 (partial) | `password-reset-then-payment` | `authEventWithin(PASSWORD_RESET, PT30M) ∧ amount ≥ param` |
+| ATO006 new device | `new-device-then-payment` | `authEventWithin(DEVICE_REGISTERED, PT15M) ∧ amount ≥ param` |
+| BEN004 beneficiary added | `beneficiary-added-then-payment` | `authEventWithin(BENEFICIARY_ADDED, PT24H) ∧ ¬merchantKnown ∧ amount ≥ param` |
+
+Phase B2/C adds cross-customer signals (`MERCHANT_GLOBAL_STATS`, `DEVICE_NETWORK`)
+and profile facts:
+
+| Catalogue | New rule id | Expression |
+|---|---|---|
+| MER001 (proxy) | `merchant-velocity-anomaly` | `merchantRecentCount(PT1H) ≥ param` across all customers |
+| NETWORK device sharing | `shared-device-indicator` | `sharedDeviceCustomerCount(P7D) ≥ param` |
+| GEO002 unusual country | `unusual-country-share` | `countryShare(P30D) < param ∧ historyCount ≥ param` |
+| BEN009 (proxy) | `beneficiary-concentration` | `merchantConcentration(PT24H) ≥ param ∧ recentSum ≥ param` |
+
 ## Expressible with new facts/signals (not yet built — sized)
 
 | Catalogue | Missing piece | Sizing |
 |---|---|---|
 | TXN006 frequency spike vs baseline, BEH002 count deviation, BEH007 profile change | Baseline **rate** facts (expected txns/day from history) | Small: 2 facts in `DeclarativeRule` + tests |
-| TXN012 repeated failures, PAY005/PAY012 decline patterns, ATO004 failed logins | **Failed-attempt events** — engine only ingests categorized (successful) transactions | Medium: new upstream topic + `FAILED_ATTEMPTS` signal |
+| TXN012 repeated failures, PAY005/PAY012 decline patterns, ATO004 failed logins | **Failed-attempt events** — **ADOPTED 2026-12-17**: `fraud.auth.attempts.v1` topic + `AUTH_EVENTS` signal (see Phase B1 table above); PAY005/PAY012 *decline-pattern* variants still need decline-reason detail in the auth event | Medium: new upstream topic + `FAILED_ATTEMPTS` signal — **done** |
 | TXN010/BEN004/BEN005/BEN006 beneficiary age/change/dormancy | **Beneficiary registry** (first-seen/changed-at per payee) — merchant history is a partial proxy only | Medium: beneficiary signal + storage |
 | BEN003/BEN007/BEN008/BEN009/BEN010, AML002/006/007/009/013, COR004/COR005 network/mule patterns | **Graph/network aggregates across customers** — history is strictly per-customer today | Large: new aggregation service/stream processor |
-| MER001–MER010 merchant-side rules | **Merchant-centric history** (across all customers) | Medium: `MERCHANT_GLOBAL` signal backed by merchant-window aggregates |
-| GEO002/005 unusual country/cross-border vs profile | Country **frequency profile** fact (share of history per country) | Small: 1 fact (`countryShare`) |
+| MER001–MER010 merchant-side rules | **Merchant-centric history** (across all customers) — **PARTIALLY ADOPTED 2026-12-17**: `MERCHANT_GLOBAL_STATS` signal + `merchantRecentCount/Sum` facts (MER001 proxy shipped); MER002–010 need merchant-side baselines/aggregates beyond window counts | Medium: `MERCHANT_GLOBAL` signal backed by merchant-window aggregates — **done for MER001** |
+| GEO002/005 unusual country/cross-border vs profile | Country **frequency profile** fact (share of history per country) — **ADOPTED 2026-12-17**: `countryShare` fact + `unusual-country-share` rule (GEO002); GEO005 cross-border amount profiling still open | Small: 1 fact (`countryShare`) — **done** |
 | BEH003/BEH009, AML004/005/011/012 balance/cash-flow rules | **Balance & flow data** (balances, deposits/withdrawals direction) — transaction schema has no balance or direction | Large: schema enrichment upstream |
 | ML017 balance depletion, ML008 account age, ML004 device trust, ML005/007/013/014 reputation/network scores | Enrichment data not in the transaction event | Medium–large: enrichment service at ingestion |
 
@@ -52,7 +75,10 @@ Plus the pre-existing declarative examples: `night-time-high-value` (TXN005-adja
 
 - **ATO001/002/005–012** (device/SIM/password-reset/session): identity & access events, not
   categorized transactions. Adoption path: a separate auth-events topic feeding the same
-  engine with new signals — the rule SPI accommodates it, the ingestion contract doesn't yet.
+  engine with new signals — **PARTIALLY ADOPTED 2026-12-17**: `fraud.auth.attempts.v1`
+  ingests LOGIN_*/PASSWORD_RESET/DEVICE_REGISTERED/SIM_CHANGED/etc. and ATO004/005/006
+  shipped (see Phase B1 table); session/IP/geo auth detail (ATO001/002/007+) still needs
+  richer auth-event fields upstream.
 - **ID001–ID010** (identity documents, synthetic identity): KYC/onboarding systems.
 - **INT001–INT010** (employee/insider): HR/IAM audit systems; segregation-of-duties is an
   IAM policy concern.

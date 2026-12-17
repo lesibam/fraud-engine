@@ -98,6 +98,17 @@ Disposition: **no HIGH/CRITICAL finding can be claimed or denied** — the scan 
 not completed. Production TODO: run with an NVD API key (`NVD_API_KEY` secret) or
 a pre-seeded CVE database; do not sign off dependency risk until a report exists.
 
+**Update 2026-12-17 (CVE alternatives):** OWASP-NVD remains blocked (429 without
+API key; a third local attempt reached only 25% of the NVD download at time-box).
+Operating path is now **Trivy + Dependabot**: `.github/dependabot.yml` (weekly
+maven + github-actions, grouped minor/patch) and manual-only
+`.github/workflows/security-scan-trivy.yml` (Trivy 0.58.2 fs scan, HIGH/CRITICAL,
+report-only artifact). GitHub run **50121910917 completed**: `trivy-fs.json`
+shows **0 HIGH/CRITICAL vulnerabilities** in the `pom.xml` dependency tree at
+scan time. A local container scan was started but produced no output (container
+exited during the secret-scan phase) — the GH artifact is the executed evidence.
+OWASP disposition stays **BLOCKED-awaiting-API-key** (no clean claim from NVD).
+
 ## 5. Fault injection — DONE
 
 **5a Rule-failure isolation (live):** backed up amount-threshold params
