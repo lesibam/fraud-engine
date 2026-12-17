@@ -114,6 +114,18 @@ proxy unless forwarded headers are honoured — the chart/app now set
 `server.forward-headers-strategy: framework`; only enable when ingress is the sole
 entry path (NetworkPolicy enforces that shape in the chart).
 
+## IaC (Terraform)
+
+`terraform/` provisions the data layer the chart expects on AWS: VPC, RDS PostgreSQL 17
+(Multi-AZ, encrypted, PITR retention), MSK Kafka (2 brokers dev / 3 prod), ECR (scan-on-push),
+and an optional IRSA role for the chart's service account. The EKS cluster itself is
+bring-your-own. Flow: `terraform output` → Helm values (`db_jdbc_url`,
+`kafka_bootstrap_brokers`, `ecr_repository_url`). Validated with
+`fmt`/`init -backend=false`/`validate` (also in the manual `terraform-check.yml`
+workflow); **no `apply` has been run against a real account from this repo** — see
+`terraform/README.md` for usage, cost notes and documented TODOs (TLS/SASL for MSK,
+`rds.force_ssl`, remote-state backend, SG tightening).
+
 ## Production notes
 
 - **Image**: build and push `fraud-engine:<tag>` from `./Dockerfile` with your CI

@@ -1,0 +1,29 @@
+name: Terraform Check (manual)
+
+# Manual-only: fmt + validate with the pinned Terraform docker image.
+# Providers download on init (several hundred MB) — hence manual, not PR-gating,
+# like security-scan.yml. No plan/apply against real infrastructure from CI.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  terraform-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: terraform fmt -check
+        run: |
+          docker run --rm -v "$PWD/terraform:/tf" -w /tf \
+            hashicorp/terraform:1.10.5 fmt -check -recursive
+      - name: terraform init + validate
+        run: |
+          docker run --rm -v "$PWD/terraform:/tf" -w /tf \
+            hashicorp/terraform:1.10.5 init -backend=false -no-color
+          docker run --rm -v "$PWD/terraform:/tf" -w /tf \
+            hashicorp/terraform:1.10.5 validate -no-color
