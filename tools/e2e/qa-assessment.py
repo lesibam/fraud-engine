@@ -20,6 +20,9 @@ def req(method, path, body=None, headers=None, raw=False):
     url = BASE + path
     data = None
     hdrs = dict(headers or {})
+    # CSRF matcher (SecurityConfig) exempts Bearer-carrying requests; local profile
+    # ignores the token value. Without this, state-changing calls 403 (upstream CSRF on).
+    hdrs.setdefault("Authorization", "Bearer qa-assessment")
     if body is not None:
         data = body if raw else json.dumps(body).encode()
         hdrs.setdefault("Content-Type", "application/json")
