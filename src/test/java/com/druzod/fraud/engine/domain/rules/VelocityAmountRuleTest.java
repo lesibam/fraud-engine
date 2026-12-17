@@ -75,6 +75,14 @@ class VelocityAmountRuleTest {
         assertInstanceOf(RuleOutcome.NotFired.class, out);
     }
 
+    // Phase B/C: CustomerHistory defaults for the new signal accessors (stub inherits them).
+    @Test void phaseBSignalDefaultsAreEmptyOnStub() {
+        var h = StubCustomerHistory.empty(NOW);
+        assertTrue(h.authAttempts().isEmpty());
+        assertTrue(h.merchantPrior().isEmpty());
+        assertTrue(h.deviceUses().isEmpty());
+    }
+
     @Test void malformedParamsThrow() {
         var h = hist(historyTxn("1", "ZAR", NOW.minus(Duration.ofMinutes(1))));
         assertThrows(RuntimeException.class, () -> rule.evaluate(ctx(subject("1", "ZAR"),

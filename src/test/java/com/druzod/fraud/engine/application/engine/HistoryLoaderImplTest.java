@@ -104,6 +104,16 @@ class HistoryLoaderImplTest {
     }
 
     @Test
+    void portDefaultsForCrossCustomerSignalsAreEmptyOnTestDoubles() {
+        // TransactionRepositoryPort default methods (Phase B2) — fake inherits them.
+        var fake = new WindowFake();
+        assertThat(fake.findByMerchantBetween(new com.druzod.fraud.engine.domain.model.MerchantId("M1"),
+                Instant.parse("2026-12-10T00:00:00Z"), Instant.parse("2026-12-11T00:00:00Z"), 10)).isEmpty();
+        assertThat(fake.findCustomerIdsByDevice("dev-1",
+                Instant.parse("2026-12-10T00:00:00Z"), Instant.parse("2026-12-11T00:00:00Z"))).isEmpty();
+    }
+
+    @Test
     void emptySignalsPerformsNoQuery() {
         var fake = new WindowFake();
         fake.rows.add(txn(Instant.parse("2026-12-10T09:00:00Z")));
