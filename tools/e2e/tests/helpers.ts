@@ -33,6 +33,9 @@ export async function postEvaluation(
   const externalId =
     seed.externalId || `E2E-${seed.customerId}-${Date.now()}-${Math.random()}`;
   const res = await request.post('/api/v1/evaluations', {
+    // Bearer header exempts the request from the cookie-CSRF matcher (SecurityConfig);
+    // local profile ignores the token value.
+    headers: { Authorization: 'Bearer e2e-probe' },
     data: {
       externalId,
       customerId: seed.customerId,
