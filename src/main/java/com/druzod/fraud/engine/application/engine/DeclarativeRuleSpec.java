@@ -90,12 +90,18 @@ public record DeclarativeRuleSpec(
             "hourUtc", "merchantKnown", "hasHistory", "recentCount", "historyCount",
             "recentSum", "amountVsMedian", "minutesSincePrevious", "countryChangedWithin",
             "habitualHour", "distinctCountries", "structuringCount", "amountModulo",
-            "channelChanged", "duplicateAmountMerchantCount");
+            "channelChanged", "duplicateAmountMerchantCount",
+            // Phase B1 auth facts
+            "failedAttemptCount", "authEventWithin", "minutesSinceAuthEvent");
 
     /** Facts that are meaningless without a window (validation requires one). */
     private static final Set<String> WINDOWED_FACTS = Set.of(
             "recentCount", "historyCount", "recentSum", "distinctCountries", "countryChangedWithin",
-            "duplicateAmountMerchantCount");
+            "duplicateAmountMerchantCount",
+            // Phase B/C windowed facts
+            "failedAttemptCount", "authEventWithin",
+            "merchantRecentCount", "merchantRecentSum", "sharedDeviceCustomerCount",
+            "merchantConcentration");
 
     /** Parses one rule map (as loaded from YAML) into a validated spec. */
     public static DeclarativeRuleSpec fromMap(Map<String, Object> map) {
@@ -170,7 +176,7 @@ public record DeclarativeRuleSpec(
             }
         }
         var options = new LinkedHashMap<String, Object>();
-        for (String key : List.of("threshold", "bandPercent", "modulo", "withinMinutes")) {
+        for (String key : List.of("threshold", "bandPercent", "modulo", "withinMinutes", "type")) {
             if (m.get(key) != null) {
                 options.put(key, m.get(key));
             }

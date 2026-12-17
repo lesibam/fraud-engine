@@ -168,3 +168,95 @@ rules:
         window: PT24H
         op: gte
         value: 2
+
+  # --- Phase B1 auth-signal rules (2026-12-17): seeded disabled/SHADOW in V11. ---
+  # ATO004: repeated failed logins shortly before a transaction.
+  - id: multiple-failed-logins
+    version: 1
+    severity: HIGH
+    score: 40
+    message: "Multiple failed login attempts in the 10 minutes before this transaction."
+    signals: [AUTH_EVENTS]
+    all:
+      - fact: failedAttemptCount
+        window: PT10M
+        type: LOGIN_FAILED
+        op: gte
+        param: minAttempts
+        value: 5
+
+  # PAY004 (real, auth-backed): failed-payment burst followed by a tiny payment.
+  - id: failed-payment-burst
+    version: 1
+    severity: HIGH
+    score: 40
+    message: "Tiny-value transaction after a burst of failed payments (card testing)."
+    signals: [AUTH_EVENTS]
+    all:
+      - fact: failedAttemptCount
+        window: PT10M
+        type: PAYMENT_FAILED
+        op: gte
+        param: minAttempts
+        value: 3
+      - fact: amount
+        op: lte
+        param: maxAmount
+        value: 10
+        currency: ZAR
+
+  # ATO005/COR001 (partial): password reset shortly before a high-value payment.
+  - id: password-reset-then-payment
+    version: 1
+    severity: HIGH
+    score: 45
+    message: "High-value payment within 30 minutes of a password reset."
+    signals: [AUTH_EVENTS, MERCHANT_HISTORY]
+    all:
+      - fact: authEventWithin
+        window: PT30M
+        type: PASSWORD_RESET
+        op: isTrue
+      - fact: amount
+        op: gte
+        param: minAmount
+        value: 5000
+        currency: ZAR
+
+  # ATO006: brand-new device shortly before a high-value payment.
+  - id: new-device-then-payment
+    version: 1
+    severity: HIGH
+    score: 40
+    message: "High-value payment within 15 minutes of a new device registration."
+    signals: [AUTH_EVENTS, MERCHANT_HISTORY]
+    all:
+      - fact: authEventWithin
+        window: PT15M
+        type: DEVICE_REGISTERED
+        op: isTrue
+      - fact: amount
+        op: gte
+        param: minAmount
+        value: 5000
+        currency: ZAR
+
+  # BEN004: new beneficiary added, then a first payment to a new merchant context.
+  - id: beneficiary-added-then-payment
+    version: 1
+    severity: MEDIUM
+    score: 35
+    message: "High-value payment to a new merchant within 24h of adding a beneficiary."
+    signals: [AUTH_EVENTS, MERCHANT_HISTORY]
+    all:
+      - fact: authEventWithin
+        window: PT24H
+        type: BENEFICIARY_ADDED
+        op: isTrue
+      - fact: merchantKnown
+        op: isFalse
+      - fact: amount
+        op: gte
+        param: minAmount
+        value: 5000
+        currency: ZAR

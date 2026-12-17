@@ -137,6 +137,64 @@ class DeclarativeRuleTest {
                 () -> rule.evaluate(ctx(subject, prior, Map.of("minAmount", "not-a-number"))));
     }
 
+    // Phase B1 auth facts: counts respect type filter + window; within/minutes use event times.
+    private static RuleContext ctxWithAuth(Transaction subject, java.util.List<com.druzod.fraud.engine.domain.model.AuthAttempt> auth) {
+        var history = new SnapshotCustomerHistory(List.of(), subject.occurredAt(),
+                subject.amount().currency(), auth, List.of(), List.of());
+        return new RuleContext(subject, new MapRuleParameters(Map.of()), history);
+    }
+
+    private static com.druzod.fraud.engine.domain.model.AuthAttempt auth(
+            com.druzod.fraud.engine.domain.model.AuthEventType type, String at) {
+        return new com.druzod.fraud.engine.domain.model.AuthAttempt(
+                com.druzod.fraud.engine.domain.model.EventId.of("0193f2a1-7c4e-7a3b-9f21-1d4c8e6b2a9" + (Math.abs(type.hashCode() % 10))),
+                new CustomerId("CUST-1"), type, "dev-1", Instant.parse(at));
+    }
+
+    @Test
+    void failedAttemptCountRespectsTypeAndWindow() {
+        var failedRule = rule(Map.of(
+                "id", "multiple-failed-logins", "severity", "HIGH", "score", 40, "message", "m",
+                "signals", List.of("AUTH_EVENTS"),
+                "all", List.of(Map.of("fact", "failedAttemptCount", "window", "PT10M",
+                        "type", "LOGIN_FAILED", "op", "gte", "param", "minAttempts", "value", 5))));
+        var subject = txn("100.00", "ZAR", "MER-1", "ZA", "2026-12-13T10:00:00Z");
+        var attempts = List.of(
+                auth(com.druzod.fraud.engine.domain.model.AuthEventType.LOGIN_FAILED, "2026-12-13T09:55:00Z"),
+                auth(com.druzod.fraud.engine.domain.model.AuthEventType.LOGIN_FAILED, "2026-12-13T09:56:00Z"),
+                auth(com.druzod.fraud.engine.domain.model.AuthEventType.LOGIN_FAILED, "2026-12-13T09:57:00Z"),
+                auth(com.druzod.fraud.engine.domain.model.AuthEventType.LOGIN_FAILED, "2026-12-13T09:58:00Z"),
+                auth(com.druzod.fraud.engine.domain.model.AuthEventType.LOGIN_FAILED, "2026-12-13T09:59:00Z"),
+                auth(com.druzod.fraud.engine.domain.model.AuthEventType.PAYMENT_FAILED, "2026-12-13T09:59:30Z"),
+                auth(com.druzod.fraud.engine.domain.model.AuthEventType.LOGIN_FAILED, "2026-12-13T09:00:00Z")); // outside PT10M
+        assertTrue(fired(failedRule.evaluate(ctxWithAuth(subject, attempts))), "5 LOGIN_FAILED in window must fire");
+        var fewer = attempts.subList(0, 4);
+        assertInstanceOf(RuleOutcome.NotFired.class, failedRule.evaluate(ctxWithAuth(subject, fewer)));
+    }
+
+    @Test
+    void authEventWithinAndMinutesSince() {
+        var within = rule(Map.of(
+                "id", "password-reset-then-payment", "severity", "HIGH", "score", 45, "message", "m",
+                "signals", List.of("AUTH_EVENTS"),
+                "all", List.of(
+                        Map.of("fact", "authEventWithin", "window", "PT30M", "type", "PASSWORD_RESET", "op", "isTrue"),
+                        Map.of("fact", "amount", "op", "gte", "param", "minAmount", "value", 5000, "currency", "ZAR"))));
+        var subject = txn("6000.00", "ZAR", "MER-1", "ZA", "2026-12-13T10:00:00Z");
+        var reset = auth(com.druzod.fraud.engine.domain.model.AuthEventType.PASSWORD_RESET, "2026-12-13T09:45:00Z");
+        assertTrue(fired(within.evaluate(ctxWithAuth(subject, List.of(reset)))));
+        var oldReset = auth(com.druzod.fraud.engine.domain.model.AuthEventType.PASSWORD_RESET, "2026-12-13T09:00:00Z");
+        assertInstanceOf(RuleOutcome.NotFired.class, within.evaluate(ctxWithAuth(subject, List.of(oldReset))));
+
+        var minutes = rule(Map.of(
+                "id", "mins", "severity", "LOW", "score", 5, "message", "m",
+                "signals", List.of("AUTH_EVENTS"),
+                "all", List.of(Map.of("fact", "minutesSinceAuthEvent", "type", "PASSWORD_RESET",
+                        "op", "lte", "value", 20))));
+        assertTrue(fired(minutes.evaluate(ctxWithAuth(subject, List.of(reset))))); // 15 min ago
+        assertInstanceOf(RuleOutcome.NotFired.class, minutes.evaluate(ctxWithAuth(subject, List.of())));
+    }
+
     @Test
     void amountVsMedianAbsentIsNotFiredNeverThrows() {
         var rule = rule(Map.of(

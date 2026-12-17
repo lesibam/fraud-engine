@@ -15,11 +15,13 @@ class DeclarativeRulesConfigTest {
     @Test
     void shippedYamlLoadsTwoValidSpecs() {
         var specs = DeclarativeRulesConfig.loadSpecs(new ClassPathResource("declarative-rules.yaml"));
-        assertEquals(10, specs.size());
+        assertEquals(15, specs.size()); // 10 catalogue + 5 Phase B1 auth rules
         assertEquals(List.of("night-time-high-value", "high-value-new-merchant",
                         "unusual-transaction-time", "dormant-account-activity", "geographic-velocity",
                         "card-testing-indicator", "unusual-channel", "duplicate-transaction-indicator",
-                        "card-not-present-anomaly", "round-amount-high-value"),
+                        "card-not-present-anomaly", "round-amount-high-value",
+                        "multiple-failed-logins", "failed-payment-burst", "password-reset-then-payment",
+                        "new-device-then-payment", "beneficiary-added-then-payment"),
                 specs.stream().map(s -> s.id()).toList());
         var night = specs.get(0);
         assertTrue(night.signals().isEmpty(), "night-time rule needs no history signals");

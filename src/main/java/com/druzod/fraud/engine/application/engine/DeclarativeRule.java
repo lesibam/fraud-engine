@@ -246,6 +246,9 @@ public final class DeclarativeRule implements FraudRule {
                     .map(prev -> !prev.channel().equals(txn.channel())).orElse(false));
             case "duplicateAmountMerchantCount" -> Optional.of(BigDecimal.valueOf(
                     duplicateAmountMerchantCount(leaf, ctx)));
+            case "failedAttemptCount" -> Optional.of(BigDecimal.valueOf(authCount(leaf, ctx)));
+            case "authEventWithin" -> Optional.of(authWithin(leaf, ctx));
+            case "minutesSinceAuthEvent" -> minutesSinceAuthEvent(leaf, ctx);
             default -> Optional.empty();
         };
     }
@@ -316,6 +319,86 @@ public final class DeclarativeRule implements FraudRule {
                     "fact '" + leaf.fact() + "' requires option '" + key + "'");
         }
         return new BigDecimal(String.valueOf(raw).trim());
+    }
+
+    // --- Phase B1 auth facts ---
+
+    private java.util.Set<com.druzod.fraud.engine.domain.model.AuthEventType> authTypeFilter(
+            DeclarativeRuleSpec.Leaf leaf, boolean failedOnly) {
+        var raw = leaf.options().get("type");
+        if (raw == null || String.valueOf(raw).isBlank()) {
+            throw new com.druzod.fraud.engine.domain.rule.RuleEvaluationException(
+                    "fact '" + leaf.fact() + "' requires option 'type'");
+        }
+        String type = String.valueOf(raw).trim().toUpperCase(java.util.Locale.ROOT);
+        if ("ALL".equals(type)) {
+            // failedAttemptCount ALL = both failure kinds combined (not every event type).
+            return failedOnly
+                    ? java.util.Set.of(com.druzod.fraud.engine.domain.model.AuthEventType.LOGIN_FAILED,
+                            com.druzod.fraud.engine.domain.model.AuthEventType.PAYMENT_FAILED)
+                    : java.util.EnumSet.allOf(com.druzod.fraud.engine.domain.model.AuthEventType.class);
+        }
+        try {
+            var parsed = com.druzod.fraud.engine.domain.model.AuthEventType.valueOf(type);
+            if (failedOnly && parsed != com.druzod.fraud.engine.domain.model.AuthEventType.LOGIN_FAILED
+                    && parsed != com.druzod.fraud.engine.domain.model.AuthEventType.PAYMENT_FAILED) {
+                throw new com.druzod.fraud.engine.domain.rule.RuleEvaluationException(
+                        "fact 'failedAttemptCount' type must be LOGIN_FAILED, PAYMENT_FAILED or ALL, got: " + type);
+            }
+            return java.util.Set.of(parsed);
+        } catch (IllegalArgumentException e) {
+            throw new com.druzod.fraud.engine.domain.rule.RuleEvaluationException(
+                    "fact '" + leaf.fact() + "' has unknown auth type: " + type, e);
+        }
+    }
+
+    private java.time.Duration requiredWindow(DeclarativeRuleSpec.Leaf leaf) {
+        if (leaf.window() == null) {
+            throw new com.druzod.fraud.engine.domain.rule.RuleEvaluationException(
+                    "fact '" + leaf.fact() + "' requires a window");
+        }
+        return leaf.window();
+    }
+
+    private long authCount(DeclarativeRuleSpec.Leaf leaf, RuleContext ctx) {
+        var window = requiredWindow(leaf);
+        var types = authTypeFilter(leaf, true);
+        var from = ctx.transaction().occurredAt().minus(window);
+        long count = 0;
+        for (var attempt : ctx.history().authAttempts()) {
+            if (types.contains(attempt.type()) && !attempt.occurredAt().isBefore(from)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private boolean authWithin(DeclarativeRuleSpec.Leaf leaf, RuleContext ctx) {
+        var window = requiredWindow(leaf);
+        var types = authTypeFilter(leaf, false);
+        var from = ctx.transaction().occurredAt().minus(window);
+        for (var attempt : ctx.history().authAttempts()) {
+            if (types.contains(attempt.type()) && !attempt.occurredAt().isBefore(from)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private Optional<Object> minutesSinceAuthEvent(DeclarativeRuleSpec.Leaf leaf, RuleContext ctx) {
+        var types = authTypeFilter(leaf, false);
+        java.time.Instant latest = null;
+        for (var attempt : ctx.history().authAttempts()) {
+            if (types.contains(attempt.type())
+                    && (latest == null || attempt.occurredAt().isAfter(latest))) {
+                latest = attempt.occurredAt();
+            }
+        }
+        if (latest == null) {
+            return Optional.empty();
+        }
+        return Optional.of((Object) BigDecimal.valueOf(
+                Duration.between(latest, ctx.transaction().occurredAt()).toMinutes()));
     }
 
     /** Prior txns in window with same merchant, amount and currency as the subject (TXN013 proxy). */
