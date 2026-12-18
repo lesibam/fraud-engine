@@ -66,4 +66,14 @@ public interface TransactionRepositoryPort {
                                                             Instant toInclusive) {
         return List.of();
     }
+
+    /**
+     * Phase D: (customer, occurredAt) for transactions at a merchant in the window,
+     * one ref per transaction row (newest 1000 kept by the JPA adapter).
+     * Default (test doubles): empty.
+     */
+    default List<com.druzod.fraud.engine.domain.model.MerchantSenderRef> findSendersByMerchantBetween(
+            MerchantId merchantId, Instant fromInclusive, Instant toInclusive) {
+        return List.of();
+    }
 }

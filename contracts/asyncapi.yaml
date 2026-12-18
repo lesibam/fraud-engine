@@ -47,8 +47,31 @@ channels:
       operationId: receiveAuthAttemptDlt
       message:
         $ref: '#/components/messages/AuthAttempt'
+  fraud.account.flows.v1:
+    description: Account flow events in (producer = bank account system; keyed by customerId, Phase D)
+    subscribe:
+      operationId: receiveAccountFlow
+      message:
+        $ref: '#/components/messages/AccountFlow'
+  fraud.account.flows.v1.dlt:
+    description: Dead-letter topic for invalid account-flow payloads
+    subscribe:
+      operationId: receiveAccountFlowDlt
+      message:
+        $ref: '#/components/messages/AccountFlow'
 components:
   messages:
+    AccountFlow:
+      name: AccountFlow
+      title: Account flow event
+      contentType: application/json
+      payload:
+        $ref: '../tools/upstream/account-flow-event.v1.schema.json'
+      headers:
+        type: object
+        properties:
+          correlationId: { type: string }
+          traceparent: { type: string }
     AuthAttempt:
       name: AuthAttempt
       title: Auth attempt event

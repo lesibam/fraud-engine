@@ -32,15 +32,28 @@ public final class SnapshotCustomerHistory implements CustomerHistory {
     private final List<com.druzod.fraud.engine.domain.model.AuthAttempt> authAttempts;
     private final List<Transaction> merchantPrior;
     private final List<com.druzod.fraud.engine.domain.model.DeviceCustomerRef> deviceUses;
+    private final List<com.druzod.fraud.engine.domain.model.AccountFlow> flows;
+    private final List<com.druzod.fraud.engine.domain.model.AccountFlow> merchantFlows;
+    private final List<com.druzod.fraud.engine.domain.model.MerchantSenderRef> beneficiarySenders;
 
     public SnapshotCustomerHistory(List<Transaction> prior, Instant reference, String currency) {
-        this(prior, reference, currency, List.of(), List.of(), List.of());
+        this(prior, reference, currency, List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
     }
 
     public SnapshotCustomerHistory(List<Transaction> prior, Instant reference, String currency,
                                    List<com.druzod.fraud.engine.domain.model.AuthAttempt> authAttempts,
                                    List<Transaction> merchantPrior,
                                    List<com.druzod.fraud.engine.domain.model.DeviceCustomerRef> deviceUses) {
+        this(prior, reference, currency, authAttempts, merchantPrior, deviceUses, List.of(), List.of(), List.of());
+    }
+
+    public SnapshotCustomerHistory(List<Transaction> prior, Instant reference, String currency,
+                                   List<com.druzod.fraud.engine.domain.model.AuthAttempt> authAttempts,
+                                   List<Transaction> merchantPrior,
+                                   List<com.druzod.fraud.engine.domain.model.DeviceCustomerRef> deviceUses,
+                                   List<com.druzod.fraud.engine.domain.model.AccountFlow> flows,
+                                   List<com.druzod.fraud.engine.domain.model.AccountFlow> merchantFlows,
+                                   List<com.druzod.fraud.engine.domain.model.MerchantSenderRef> beneficiarySenders) {
         this.reference = reference;
         this.currency = currency == null ? "XXX" : currency;
         var copy = prior.stream()
@@ -59,6 +72,32 @@ public final class SnapshotCustomerHistory implements CustomerHistory {
         this.deviceUses = Collections.unmodifiableList(deviceUses.stream()
                 .filter(d -> !d.occurredAt().isAfter(reference))
                 .toList());
+        this.flows = Collections.unmodifiableList(flows.stream()
+                .filter(f -> !f.occurredAt().isAfter(reference))
+                .sorted(Comparator.comparing(com.druzod.fraud.engine.domain.model.AccountFlow::occurredAt))
+                .toList());
+        this.merchantFlows = Collections.unmodifiableList(merchantFlows.stream()
+                .filter(f -> !f.occurredAt().isAfter(reference))
+                .sorted(Comparator.comparing(com.druzod.fraud.engine.domain.model.AccountFlow::occurredAt))
+                .toList());
+        this.beneficiarySenders = Collections.unmodifiableList(beneficiarySenders.stream()
+                .filter(s -> !s.occurredAt().isAfter(reference))
+                .toList());
+    }
+
+    @Override
+    public List<com.druzod.fraud.engine.domain.model.AccountFlow> flows() {
+        return flows;
+    }
+
+    @Override
+    public List<com.druzod.fraud.engine.domain.model.AccountFlow> merchantFlows() {
+        return merchantFlows;
+    }
+
+    @Override
+    public java.util.List<com.druzod.fraud.engine.domain.model.MerchantSenderRef> beneficiarySenders() {
+        return beneficiarySenders;
     }
 
     @Override
@@ -149,6 +188,7 @@ public final class SnapshotCustomerHistory implements CustomerHistory {
 
     @Override
     public boolean isEmpty() {
-        return prior.isEmpty() && authAttempts.isEmpty() && merchantPrior.isEmpty() && deviceUses.isEmpty();
+        return prior.isEmpty() && authAttempts.isEmpty() && merchantPrior.isEmpty() && deviceUses.isEmpty()
+                && flows.isEmpty() && merchantFlows.isEmpty() && beneficiarySenders.isEmpty();
     }
 }

@@ -52,4 +52,19 @@ public interface CustomerHistory {
     default java.util.List<com.druzod.fraud.engine.domain.model.DeviceCustomerRef> deviceUses() {
         return java.util.List.of();
     }
+
+    /** Account flow events for this customer in the lookback window (Phase D; empty unless ACCOUNT_FLOWS requested). */
+    default java.util.List<com.druzod.fraud.engine.domain.model.AccountFlow> flows() {
+        return java.util.List.of();
+    }
+
+    /** Account flows tied to the subject merchant (refunds/chargebacks; Phase D; empty unless ACCOUNT_FLOWS requested). */
+    default java.util.List<com.druzod.fraud.engine.domain.model.AccountFlow> merchantFlows() {
+        return java.util.List.of();
+    }
+
+    /** Senders who transacted with the subject merchant (Phase D; empty unless BENEFICIARY_NETWORK requested). */
+    default java.util.List<com.druzod.fraud.engine.domain.model.MerchantSenderRef> beneficiarySenders() {
+        return java.util.List.of();
+    }
 }

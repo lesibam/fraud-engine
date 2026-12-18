@@ -15,5 +15,9 @@ public enum Signal {
     /** This merchant's transactions across ALL customers within the lookback window (Phase B2). */
     MERCHANT_GLOBAL_STATS,
     /** (Customer, occurredAt) pairs for uses of the subject transaction's device (Phase B2). */
-    DEVICE_NETWORK
+    DEVICE_NETWORK,
+    /** Account flow events (credits/debits/refunds/chargebacks) in the lookback window (Phase D). */
+    ACCOUNT_FLOWS,
+    /** Senders (customer, occurredAt) who transacted with the subject merchant in the window (Phase D). */
+    BENEFICIARY_NETWORK
 }

@@ -116,8 +116,9 @@ public class RuleEngineConfig {
     @Bean
     HistoryLoader historyLoader(TransactionRepositoryPort transactions,
                                 com.druzod.fraud.engine.domain.port.AuthAttemptPort authAttempts,
+                                com.druzod.fraud.engine.domain.port.AccountFlowPort accountFlows,
                                 FraudEngineProperties properties) {
-        return new HistoryLoaderImpl(transactions, authAttempts,
+        return new HistoryLoaderImpl(transactions, authAttempts, accountFlows,
                 properties.history().maxLookback(), properties.history().maxTransactions());
     }
 

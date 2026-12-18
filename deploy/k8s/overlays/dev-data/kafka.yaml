@@ -123,6 +123,11 @@ spec:
                 --config cleanup.policy=compact,delete
               /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists \
                 --topic fraud.auth.attempts.v1.dlt --partitions 6 --replication-factor 1
+              /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists \
+                --topic fraud.account.flows.v1 --partitions 6 --replication-factor 1 \
+                --config cleanup.policy=compact,delete
+              /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists \
+                --topic fraud.account.flows.v1.dlt --partitions 6 --replication-factor 1
               /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list
           resources:
             requests:

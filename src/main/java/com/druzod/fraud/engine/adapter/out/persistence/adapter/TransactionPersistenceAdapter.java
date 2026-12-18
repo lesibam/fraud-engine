@@ -126,6 +126,38 @@ public class TransactionPersistenceAdapter implements TransactionRepositoryPort 
         return newestFirst.stream().map(PersistenceMapper::toDomain).toList();
     }
 
+    /** Phase D: senders at a merchant as (customer, occurredAt) refs, newest 1000 kept, ascending. */
+    @Override
+    @Transactional(readOnly = true)
+    @SuppressWarnings("unchecked")
+    public List<com.druzod.fraud.engine.domain.model.MerchantSenderRef> findSendersByMerchantBetween(
+            MerchantId merchantId, Instant fromInclusive, Instant toInclusive) {
+        if (merchantId == null) {
+            return List.of();
+        }
+        var rows = (List<Object[]>) entityManager.createNativeQuery("""
+                        SELECT t.customer_id, t.occurred_at FROM "transaction" t
+                        WHERE t.merchant_id = :merchantId
+                          AND t.occurred_at >= :fromInclusive
+                          AND t.occurred_at <= :toInclusive
+                        ORDER BY t.occurred_at DESC
+                        LIMIT 1000
+                        """)
+                .setParameter("merchantId", merchantId.value())
+                .setParameter("fromInclusive", Timestamp.from(fromInclusive))
+                .setParameter("toInclusive", Timestamp.from(toInclusive))
+                .getResultList();
+        var refs = new java.util.ArrayList<com.druzod.fraud.engine.domain.model.MerchantSenderRef>(rows.size());
+        for (int i = rows.size() - 1; i >= 0; i--) {
+            Object[] row = rows.get(i);
+            refs.add(new com.druzod.fraud.engine.domain.model.MerchantSenderRef(
+                    new CustomerId((String) row[0]),
+                    row[1] instanceof Instant instant ? instant
+                            : ((java.sql.Timestamp) row[1]).toInstant()));
+        }
+        return refs;
+    }
+
     /** Phase B2: device uses as (customer, occurredAt) refs, newest 1000 kept, ascending. */
     @Override
     @Transactional(readOnly = true)

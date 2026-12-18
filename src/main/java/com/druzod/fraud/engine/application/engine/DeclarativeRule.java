@@ -257,6 +257,13 @@ public final class DeclarativeRule implements FraudRule {
             case "sharedDeviceCustomerCount" -> Optional.of(BigDecimal.valueOf(sharedDeviceCustomers(leaf, ctx)));
             case "countryShare" -> countryShare(leaf, ctx);
             case "merchantConcentration" -> merchantConcentration(leaf, ctx);
+            case "inflowSum" -> Optional.of(flowSum(leaf, ctx, com.druzod.fraud.engine.domain.model.FlowType.CREDIT));
+            case "outflowSum" -> Optional.of(flowSum(leaf, ctx, com.druzod.fraud.engine.domain.model.FlowType.DEBIT));
+            case "balanceDepletionRatio" -> balanceDepletionRatio(leaf, ctx);
+            case "minutesSinceLastFlow" -> minutesSinceLastFlow(leaf, ctx);
+            case "beneficiarySenderCount" -> Optional.of(BigDecimal.valueOf(beneficiarySenderCount(leaf, ctx)));
+            case "merchantRefundRatio" -> merchantRefundRatio(leaf, ctx);
+            case "merchantChargebackCount" -> Optional.of(BigDecimal.valueOf(merchantChargebackCount(leaf, ctx)));
             default -> Optional.empty();
         };
     }
@@ -463,6 +470,99 @@ public final class DeclarativeRule implements FraudRule {
             return Optional.empty();
         }
         return Optional.of((Object) toSubjectMerchant.divide(total, 6, java.math.RoundingMode.HALF_UP));
+    }
+
+    // --- Phase D flow/graph/merchant-outcome facts ---
+
+    private BigDecimal flowSum(DeclarativeRuleSpec.Leaf leaf, RuleContext ctx,
+                               com.druzod.fraud.engine.domain.model.FlowType type) {
+        var currency = leaf.currency() != null ? leaf.currency() : ctx.transaction().amount().currency();
+        var from = ctx.transaction().occurredAt().minus(leaf.window());
+        var sum = BigDecimal.ZERO;
+        for (var f : ctx.history().flows()) {
+            if (f.flowType() == type && !f.occurredAt().isBefore(from)
+                    && f.amount().currency().equalsIgnoreCase(currency)) {
+                sum = sum.add(f.amount().amount());
+            }
+        }
+        return sum;
+    }
+
+    private Optional<Object> balanceDepletionRatio(DeclarativeRuleSpec.Leaf leaf, RuleContext ctx) {
+        var currency = leaf.currency() != null ? leaf.currency() : ctx.transaction().amount().currency();
+        com.druzod.fraud.engine.domain.model.AccountFlow latest = null;
+        for (var f : ctx.history().flows()) {
+            if (f.balanceAfter() != null && f.amount().currency().equalsIgnoreCase(currency)
+                    && (latest == null || f.occurredAt().isAfter(latest.occurredAt()))) {
+                latest = f;
+            }
+        }
+        if (latest == null || latest.balanceAfter().signum() == 0) {
+            return Optional.empty();
+        }
+        var ratio = ctx.transaction().amount().amount()
+                .divide(latest.balanceAfter(), 6, java.math.RoundingMode.HALF_UP);
+        return Optional.of(ratio);
+    }
+
+    private Optional<Object> minutesSinceLastFlow(DeclarativeRuleSpec.Leaf leaf, RuleContext ctx) {
+        java.time.Instant latest = null;
+        for (var f : ctx.history().flows()) {
+            if (latest == null || f.occurredAt().isAfter(latest)) {
+                latest = f.occurredAt();
+            }
+        }
+        if (latest == null) {
+            return Optional.empty();
+        }
+        return Optional.of((Object) BigDecimal.valueOf(
+                Duration.between(latest, ctx.transaction().occurredAt()).toMinutes()));
+    }
+
+    private long beneficiarySenderCount(DeclarativeRuleSpec.Leaf leaf, RuleContext ctx) {
+        var from = ctx.transaction().occurredAt().minus(leaf.window());
+        var subjectCustomer = ctx.transaction().customerId().value();
+        return ctx.history().beneficiarySenders().stream()
+                .filter(s -> !s.occurredAt().isBefore(from))
+                .map(s -> s.customerId().value())
+                .filter(id -> !id.equals(subjectCustomer))
+                .distinct()
+                .count();
+    }
+
+    private Optional<Object> merchantRefundRatio(DeclarativeRuleSpec.Leaf leaf, RuleContext ctx) {
+        var currency = leaf.currency() != null ? leaf.currency() : ctx.transaction().amount().currency();
+        var from = ctx.transaction().occurredAt().minus(leaf.window());
+        var payments = BigDecimal.ZERO;
+        for (var t : ctx.history().merchantPrior()) {
+            if (!t.occurredAt().isBefore(from) && t.amount().currency().equalsIgnoreCase(currency)) {
+                payments = payments.add(t.amount().amount());
+            }
+        }
+        if (payments.signum() == 0) {
+            return Optional.empty(); // zero denominator → leaf does not pass (never throws)
+        }
+        var refunds = BigDecimal.ZERO;
+        for (var f : ctx.history().merchantFlows()) {
+            if (f.flowType() == com.druzod.fraud.engine.domain.model.FlowType.REFUND
+                    && !f.occurredAt().isBefore(from)
+                    && f.amount().currency().equalsIgnoreCase(currency)) {
+                refunds = refunds.add(f.amount().amount());
+            }
+        }
+        return Optional.of((Object) refunds.divide(payments, 6, java.math.RoundingMode.HALF_UP));
+    }
+
+    private long merchantChargebackCount(DeclarativeRuleSpec.Leaf leaf, RuleContext ctx) {
+        var from = ctx.transaction().occurredAt().minus(leaf.window());
+        long count = 0;
+        for (var f : ctx.history().merchantFlows()) {
+            if (f.flowType() == com.druzod.fraud.engine.domain.model.FlowType.CHARGEBACK
+                    && !f.occurredAt().isBefore(from)) {
+                count++;
+            }
+        }
+        return count;
     }
 
     /** Prior txns in window with same merchant, amount and currency as the subject (TXN013 proxy). */

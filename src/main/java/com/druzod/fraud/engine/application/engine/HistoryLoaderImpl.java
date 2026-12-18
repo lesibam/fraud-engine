@@ -34,17 +34,25 @@ public final class HistoryLoaderImpl implements HistoryLoader {
 
     private final TransactionRepositoryPort transactions;
     private final AuthAttemptPort authAttempts;
+    private final com.druzod.fraud.engine.domain.port.AccountFlowPort accountFlows;
     private final Duration maxLookback;
     private final int maxTransactions;
 
     public HistoryLoaderImpl(TransactionRepositoryPort transactions, Duration maxLookback, int maxTransactions) {
-        this(transactions, null, maxLookback, maxTransactions);
+        this(transactions, null, null, maxLookback, maxTransactions);
     }
 
     public HistoryLoaderImpl(TransactionRepositoryPort transactions, AuthAttemptPort authAttempts,
                              Duration maxLookback, int maxTransactions) {
+        this(transactions, authAttempts, null, maxLookback, maxTransactions);
+    }
+
+    public HistoryLoaderImpl(TransactionRepositoryPort transactions, AuthAttemptPort authAttempts,
+                             com.druzod.fraud.engine.domain.port.AccountFlowPort accountFlows,
+                             Duration maxLookback, int maxTransactions) {
         this.transactions = Objects.requireNonNull(transactions, "transactions");
         this.authAttempts = authAttempts; // nullable: auth signal then loads empty (test doubles)
+        this.accountFlows = accountFlows; // nullable: flow signal then loads empty (test doubles)
         this.maxLookback = Objects.requireNonNull(maxLookback, "maxLookback");
         this.maxTransactions = maxTransactions;
     }
@@ -94,6 +102,21 @@ public final class HistoryLoaderImpl implements HistoryLoader {
             deviceUses = transactions.findCustomerIdsByDevice(subjectDevice, from, occurredAt);
         }
 
-        return new SnapshotCustomerHistory(prior, occurredAt, subjectCurrency, auth, merchantPrior, deviceUses);
+        List<com.druzod.fraud.engine.domain.model.AccountFlow> flows = List.of();
+        List<com.druzod.fraud.engine.domain.model.AccountFlow> merchantFlows = List.of();
+        if (signals.contains(Signal.ACCOUNT_FLOWS) && accountFlows != null) {
+            flows = accountFlows.findByCustomerBetween(customerId, from, occurredAt, maxTransactions);
+            if (subjectMerchant != null) {
+                merchantFlows = accountFlows.findByMerchantBetween(subjectMerchant, from, occurredAt, maxTransactions);
+            }
+        }
+
+        List<com.druzod.fraud.engine.domain.model.MerchantSenderRef> senders = List.of();
+        if (signals.contains(Signal.BENEFICIARY_NETWORK) && subjectMerchant != null) {
+            senders = transactions.findSendersByMerchantBetween(subjectMerchant, from, occurredAt);
+        }
+
+        return new SnapshotCustomerHistory(prior, occurredAt, subjectCurrency, auth, merchantPrior, deviceUses,
+                flows, merchantFlows, senders);
     }
 }

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "fraud.account.flows.v1",
+  "title": "AccountFlowEvent v1",
+  "description": "Account flow events consumed by AccountFlowEventListener (Phase D). Keyed by customerId. eventId is the idempotency key; occurredAt is the event time used for rule windows. amount/balanceAfter are decimal strings (never JSON numbers). merchantId is required for REFUND/CHARGEBACK.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["eventId", "schemaVersion", "customerId", "flowType", "amount", "currency", "occurredAt"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "customerId": { "type": "string", "minLength": 1 },
+    "flowType": { "type": "string", "enum": ["CREDIT", "DEBIT", "REFUND", "CHARGEBACK"] },
+    "amount": { "type": "string", "pattern": "^\\d+(\\.\\d+)?$" },
+    "currency": { "type": "string", "minLength": 3, "maxLength": 3 },
+    "merchantId": { "type": ["string", "null"] },
+    "balanceAfter": { "type": ["string", "null"] },
+    "occurredAt": { "type": "string", "format": "date-time" }
+  }
+}

@@ -527,8 +527,8 @@ class PersistenceAdapterTest {
     void hitStatsCountsFiredErroredAndRateOverEvaluations() {
         seedAggregateFixture();
         var stats = evaluationRepository.hitStats(Duration.ofDays(1));
-        // all seeded rules present: 8 code + 10 catalogue (V9/V10) + 5 Phase B1 auth (V11), disabled/SHADOW
-        assertThat(stats).hasSize(27); // 8 code + 10 catalogue + 5 auth (V11) + 4 cross-customer (V12)
+        // all seeded rules present: 8 code + 10 catalogue (V9/V10) + 5 Phase B1 auth (V11) + 4 cross-customer (V12) + 5 Phase D (V13)
+        assertThat(stats).hasSize(32);
         assertThat(stats.get(new RuleId("night-time-high-value")).fired()).isZero();
         assertThat(stats.get(new RuleId("high-value-new-merchant")).fired()).isZero();
         var velocity = stats.get(new RuleId("velocity-count"));
@@ -570,8 +570,11 @@ class PersistenceAdapterTest {
                 "new-device-then-payment", "beneficiary-added-then-payment",
                 // Phase B2/C cross-customer rules (V12)
                 "merchant-velocity-anomaly", "shared-device-indicator", "unusual-country-share",
-                "beneficiary-concentration");
-        // code rules: enabled ACTIVE; declarative YAML rules (V9): disabled SHADOW until enabled
+                "beneficiary-concentration",
+                // Phase D (V13): account flows, beneficiary network, merchant outcomes
+                "pass-through-activity", "balance-depletion", "beneficiary-sender-surge",
+                "merchant-refund-anomaly", "merchant-chargeback-anomaly");
+        // code rules: enabled ACTIVE; declarative YAML rules (V9/V10/V11/V12/V13): disabled SHADOW until enabled
         var declarativeIds = java.util.Set.of("night-time-high-value", "high-value-new-merchant",
                 "unusual-transaction-time", "dormant-account-activity", "geographic-velocity",
                 "card-testing-indicator", "unusual-channel", "duplicate-transaction-indicator",
@@ -581,7 +584,10 @@ class PersistenceAdapterTest {
                 "new-device-then-payment", "beneficiary-added-then-payment",
                 // Phase B2/C cross-customer rules (V12)
                 "merchant-velocity-anomaly", "shared-device-indicator", "unusual-country-share",
-                "beneficiary-concentration");
+                "beneficiary-concentration",
+                // Phase D (V13): account flows, beneficiary network, merchant outcomes
+                "pass-through-activity", "balance-depletion", "beneficiary-sender-surge",
+                "merchant-refund-anomaly", "merchant-chargeback-anomaly");
         assertThat(all).filteredOn(d -> !declarativeIds.contains(d.ruleId().value()))
                 .allMatch(d -> d.version() == 1 && d.enabled() && d.mode() == RuleMode.ACTIVE);
         assertThat(all).filteredOn(d -> declarativeIds.contains(d.ruleId().value()))

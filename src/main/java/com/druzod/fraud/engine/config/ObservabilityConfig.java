@@ -92,6 +92,11 @@ public class ObservabilityConfig {
         }
 
         @Override
+        public void flowEvent(String outcome) {
+            registry.counter("fraud.flows", "outcome", outcome).increment();
+        }
+
+        @Override
         public void kafkaDltRouted(String reason) {
             registry.counter("fraud.kafka.dlt", "reason", reason).increment();
         }
