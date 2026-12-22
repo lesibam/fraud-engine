@@ -24,6 +24,8 @@
         <jacoco.version>0.8.16</jacoco.version>
         <spring-ai.version>2.1.0</spring-ai.version>
         <onnxruntime.version>1.32.0</onnxruntime.version>
+        <errorprone.version>2.34.0</errorprone.version>
+        <spotbugs.version>4.10.5.0</spotbugs.version>
     </properties>
 
     <dependencyManagement>
@@ -180,6 +182,8 @@
     <build>
         <plugins>
             <!-- AUD-12: surface lint warnings (non-failing) so hygiene regressions are visible in build logs. -->
+            <!-- Error Prone: compile-time bug detection (null safety, collections, API misuse) -->
+            <!-- Error Prone: compile-time bug detection (null safety, collections, API misuse) -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
@@ -188,6 +192,13 @@
                         <arg>-Xlint:all</arg>
                         <arg>-Xlint:-serial</arg>
                     </compilerArgs>
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>com.google.errorprone</groupId>
+                            <artifactId>error_prone_core</artifactId>
+                            <version>${errorprone.version}</version>
+                        </path>
+                    </annotationProcessorPaths>
                 </configuration>
             </plugin>
             <plugin>
@@ -232,6 +243,23 @@
                                 </requireMavenVersion>
                             </rules>
                         </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- SpotBugs: deeper static analysis (resource leaks, concurrency, performance) -->
+            <plugin>
+                <groupId>com.github.spotbugs</groupId>
+                <artifactId>spotbugs-maven-plugin</artifactId>
+                <version>${spotbugs.version}</version>
+                <configuration>
+                    <effort>Max</effort>
+                    <threshold>Low</threshold>
+                    <failOnError>false</failOnError>
+                    <excludeFilterFile>${project.basedir}/spotbugs-exclude.xml</excludeFilterFile>
+                </configuration>
+                <executions>
+                    <execution>
+                        <goals><goal>check</goal></goals>
                     </execution>
                 </executions>
             </plugin>

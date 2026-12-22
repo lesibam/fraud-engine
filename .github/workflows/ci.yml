@@ -33,7 +33,7 @@ jobs:
           java-version: '25'
           cache: maven
 
-      - name: Build and verify (compile, unit tests, integration tests, coverage gate)
+      - name: Build and verify (compile, unit tests, integration tests, coverage gate, linters)
         # -s: Google mirror of Maven Central (repo.maven.apache.org 429s from GH runners).
         # Retry only transient repository-transfer failures (429 etc.), never test failures.
         run: |
@@ -50,6 +50,10 @@ jobs:
             fi
           done
           exit 1
+
+      - name: Run SpotBugs (static analysis)
+        # Non-blocking for now; review findings in build logs
+        run: ./mvnw spotbugs:check --no-transfer-progress --batch-mode
 
       - name: Build Docker image (smoke only, never pushed)
         run: docker build -t fraud-engine:ci .

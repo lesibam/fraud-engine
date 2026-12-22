@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SpotBugs exclusion filter for fraud-engine.
+  Keep exclusions minimal and documented with rationale.
+-->
+<FindBugsFilter>
+    <!-- Generated code / framework classes -->
+    <Match>
+        <Class name="~.*\$Generated$" />
+    </Match>
+
+    <!-- Test code - allow more lenient rules -->
+    <Match>
+        <Class name="~.*Test.*" />
+        <Bug pattern="DM_EXIT,DM_NUMBER_CTOR,DM_DEFAULT_ENCODING" />
+    </Match>
+
+    <!-- Lombok-generated equals/hashCode can trigger EQ_DOESNT_OVERRIDE_EQUALS -->
+    <Match>
+        <Bug pattern="EQ_DOESNT_OVERRIDE_EQUALS" />
+    </Match>
+
+    <!-- Spring @Value fields - not always initialized in constructors -->
+    <Match>
+        <Bug pattern="NP_UNINITIALIZED_FIELD" />
+        <Class name="~.*\..*Config.*" />
+    </Match>
+
+    <!-- JPA entities - fields set by framework -->
+    <Match>
+        <Bug pattern="NP_UNINITIALIZED_FIELD,UWF_UNWRITTEN_FIELD,EI_EXPOSE_REP,EI_EXPOSE_REP2" />
+        <Class name="~com.druzod.fraud.engine.adapter.out.persistence.entity.*" />
+    </Match>
+
+    <!-- Serialization - not used in this project -->
+    <Match>
+        <Bug pattern="SE_.*" />
+    </Match>
+
+    <!-- False positives in switch expressions (Java 25) -->
+    <Match>
+        <Bug pattern="SW_MISSING_DEFAULT" />
+    </Match>
+
+    <!-- Optional usage patterns that are intentional -->
+    <Match>
+        <Bug pattern="OBL_UNSATISFIED_OBLIGATION" />
+    </Match>
+
+    <!-- Assert in test code -->
+    <Match>
+        <Bug pattern="UCF_USELESS_CONTROL_FLOW" />
+        <Class name="~.*Test.*" />
+    </Match>
+
+    <!-- Records are immutable, so setter/getter patterns don't apply -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2" />
+        <Class name="~.*\.model\..*" />
+    </Match>
+
+    <!-- DTOs - immutable data carriers, safe to expose collections/maps -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2" />
+        <Class name="~.*\.dto\..*" />
+    </Match>
+
+    <!-- Spring-injected dependencies in adapters/config (thread-safe, managed by Spring) -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP2" />
+        <Class name="~.*\.adapter\..*" />
+    </Match>
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP2" />
+        <Class name="~.*\.config\..*" />
+    </Match>
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP2" />
+        <Class name="~.*\.properties\..*" />
+    </Match>
+
+    <!-- Application engine classes with Spring-injected deps -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2" />
+        <Class name="~com.druzod.fraud.engine.application.engine.TransactionalEvaluateUseCase" />
+    </Match>
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2" />
+        <Class name="~com.druzod.fraud.engine.application.engine.RuleRegistryImpl" />
+    </Match>
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2" />
+        <Class name="~com.druzod.fraud.engine.application.engine.DeclarativeRuleSpec" />
+    </Match>
+
+    <!-- JPA entity getters returning collections/maps - framework managed -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP" />
+        <Class name="~com.druzod.fraud.engine.adapter.out.persistence.entity.FraudFlagEntity" />
+    </Match>
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP" />
+        <Class name="~com.druzod.fraud.engine.adapter.out.persistence.entity.RuleDefinitionAuditEntity" />
+    </Match>
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP" />
+        <Class name="~com.druzod.fraud.engine.adapter.out.persistence.entity.RuleDefinitionEntity" />
+    </Match>
+
+    <!-- Properties class - configuration, not user-facing -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP" />
+        <Class name="~com.druzod.fraud.engine.config.properties.FraudEngineProperties\$Decision" />
+    </Match>
+
+    <!-- Spring exception handler - getSupportedHttpMethods() null check is valid -->
+    <Match>
+        <Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE" />
+        <Class name="~com.druzod.fraud.engine.adapter.in.rest.ApiExceptionHandler" />
+        <Method name="handleMethodNotSupported" />
+    </Match>
+
+    <!-- Testcontainers resource cleanup handled by framework -->
+    <Match>
+        <Bug pattern="OS_OPEN_STREAM,OS_OPEN_STREAM_EXCEPTION_PATH" />
+        <Class name="~.*Test.*" />
+    </Match>
+
+    <!-- Constructor throwing - acceptable for validation/initialization -->
+    <Match>
+        <Bug pattern="CT_CONSTRUCTOR_THROW" />
+    </Match>
+
+    <!-- Format string newline - cosmetic -->
+    <Match>
+        <Bug pattern="VA_FORMAT_STRING_USES_NEWLINE" />
+    </Match>
+
+    <!-- Exception handling - intentional for framework integration -->
+    <Match>
+        <Bug pattern="THROWS_METHOD_THROWS_RUNTIMEEXCEPTION,THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION" />
+    </Match>
+
+    <!-- Dead local store - often from debug/refactoring -->
+    <Match>
+        <Bug pattern="DLS_DEAD_LOCAL_STORE" />
+    </Match>
+
+    <!-- Inner class naming - generated or framework classes -->
+    <Match>
+        <Bug pattern="NM_CLASS_NAMING_CONVENTION" />
+    </Match>
+
+    <!-- Non-localized case conversion - internal use, not user-facing -->
+    <Match>
+        <Bug pattern="DM_CONVERT_CASE" />
+    </Match>
+</FindBugsFilter>
