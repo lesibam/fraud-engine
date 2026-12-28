@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.2.0</version>
+        <version>4.2.1</version>
         <relativePath/>
     </parent>
 
@@ -22,9 +22,9 @@
         <archunit.version>1.5.1</archunit.version>
         <testcontainers.version>1.21.4</testcontainers.version>
         <jacoco.version>0.8.16</jacoco.version>
-        <spring-ai.version>2.1.0</spring-ai.version>
+        <spring-ai.version>2.1.1</spring-ai.version>
         <onnxruntime.version>1.32.0</onnxruntime.version>
-        <errorprone.version>2.34.0</errorprone.version>
+        <errorprone.version>2.54.0</errorprone.version>
         <spotbugs.version>4.10.5.0</spotbugs.version>
     </properties>
 
