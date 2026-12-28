@@ -3710,7 +3710,7 @@ function initMermaid() {
   const elements = document.querySelectorAll('.mermaid');
   elements.forEach(el => {
     // Clear any existing content
-    el.innerHTML = el.getAttribute('data-mermaid-src') || el.textContent;
+    el.textContent = el.getAttribute('data-mermaid-src') || el.textContent;
     // Store original source for re-rendering
     if (!el.getAttribute('data-mermaid-src')) {
       el.setAttribute('data-mermaid-src', el.textContent);
