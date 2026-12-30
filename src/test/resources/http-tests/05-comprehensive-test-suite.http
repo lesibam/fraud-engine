@@ -1,0 +1,47 @@
+### Comprehensive Test Suite - All Scenarios
+
+### Run all: Start server then execute these in order
+
+# Health check
+GET {{BASE_URL}}/api/v1/fraud/service-info
+
+### Run legitimate transactions first (01-legitimate-transactions.http)
+### Then fraud scenarios (02-fraud-scenarios.http)
+### Then boundary cases (03-boundary-edge-cases.http)
+### Then tier testing (04-customer-tier-testing.http)
+
+### Verify idempotency - second request with same externalId should return same evaluation
+POST {{BASE_URL}}/api/v1/evaluations
+Content-Type: application/json
+
+{
+  "transactionId": "IDEM-001",
+  "externalId": "IDEMPOTENCY-TEST",
+  "customerId": "CUST-001",
+  "amount": "100.00",
+  "currency": "ZAR",
+  "merchantId": "MER-001",
+  "merchantCategoryCode": "5812",
+  "country": "ZA",
+  "channel": "CARD_NOT_PRESENT",
+  "deviceId": "DEV-001",
+  "category": "TRANSFER"
+}
+
+### Verify idempotency - second request
+POST {{BASE_URL}}/api/v1/evaluations
+Content-Type: application/json
+
+{
+  "transactionId": "IDEM-002",
+  "externalId": "IDEMPOTENCY-TEST",
+  "customerId": "CUST-001",
+  "amount": "100.00",
+  "currency": "ZAR",
+  "merchantId": "MER-001",
+  "merchantCategoryCode": "5812",
+  "country": "ZA",
+  "channel": "CARD_NOT_PRESENT",
+  "deviceId": "DEV-001",
+  "category": "TRANSFER"
+}

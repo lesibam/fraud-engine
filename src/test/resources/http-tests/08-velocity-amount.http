@@ -1,0 +1,23 @@
+### Rule 3: Velocity-Amount (HIGH, 30 pts)
+### Tests sum of amounts in window exceeding maxAmount
+
+### With empty history: returns NotFired (no history to sum)
+POST http://localhost:8080/api/v1/evaluations
+Content-Type: application/json
+
+{
+  "transactionId": "VEL-AMOUNT-001",
+  "externalId": "VEL-AMOUNT-001",
+  "customerId": "CUST-001",
+  "amount": "100.00",
+  "currency": "ZAR",
+  "merchantId": "MER-001",
+  "merchantCategoryCode": "5812",
+  "country": "ZA",
+  "channel": "CARD_NOT_PRESENT",
+  "deviceId": "DEV-001",
+  "category": "TRANSFER"
+}
+
+### Conceptual: Would require customer history with prior transactions
+### to test the cumulative amount check against maxAmount threshold

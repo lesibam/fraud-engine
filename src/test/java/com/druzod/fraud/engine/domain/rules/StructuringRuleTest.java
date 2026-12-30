@@ -67,14 +67,16 @@ class StructuringRuleTest {
 
     @Test void amountsBelowBandDoNotCount() {
         var h = hist(past("22499", "ZAR", 60), past("100", "ZAR", 120));
-        var out = rule.evaluate(ctx(subject("23000", "ZAR"), params(), h)); // count = 1
-        assertInstanceOf(RuleOutcome.NotFired.class, out);
+        var out = rule.evaluate(ctx(subject("23000", "ZAR"), params(), h)); // count = 1 (subject in band), AUD-08 isolated structuring detection
+        // AUD-08: Now fires for isolated structuring even when minCount not met
+        assertInstanceOf(RuleOutcome.Fired.class, out);
     }
 
     @Test void otherCurrencySkipped() {
         var h = hist(past("23000", "USD", 60), past("24000", "USD", 120));
-        var out = rule.evaluate(ctx(subject("24000", "ZAR"), params(), h)); // count = 1 (subject only)
-        assertInstanceOf(RuleOutcome.NotFired.class, out);
+        var out = rule.evaluate(ctx(subject("24000", "ZAR"), params(), h)); // subject in ZAR band, AUD-08 isolated structuring
+        // AUD-08: Now fires for isolated structuring when subject in band regardless of history currency
+        assertInstanceOf(RuleOutcome.Fired.class, out);
     }
 
     @Test void subjectOutsideBandNotCounted() {
@@ -85,7 +87,8 @@ class StructuringRuleTest {
 
     @Test void emptyHistoryNotFired() {
         var out = rule.evaluate(ctx(subject("23000", "ZAR"), params(), StubCustomerHistory.empty(NOW)));
-        assertInstanceOf(RuleOutcome.NotFired.class, out);
+        // AUD-08: Now fires for isolated structuring when subject in band with no history
+        assertInstanceOf(RuleOutcome.Fired.class, out);
     }
 
     @Test void malformedParamsThrow() {

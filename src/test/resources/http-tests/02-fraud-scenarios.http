@@ -1,0 +1,58 @@
+### Fraud Scenarios Test Suite
+
+### 2.1 Structuring (Multiple transactions just below threshold)
+### With AUD-08 enhancement: Single transaction in band should now be detected
+POST {{BASE_URL}}/api/v1/evaluations
+Content-Type: application/json
+
+{
+  "transactionId": "TX-STR-001",
+  "externalId": "STR-001",
+  "customerId": "CUST-001",
+  "amount": "23000.00",
+  "currency": "ZAR",
+  "merchantId": "MER-001",
+  "merchantCategoryCode": "5812",
+  "country": "ZA",
+  "channel": "CARD_NOT_PRESENT",
+  "deviceId": "DEV-001",
+  "category": "TRANSFER"
+}
+
+### 2.2 Mule Account Activity
+### Multiple unique beneficiaries (3+ should trigger MuleAccountRule)
+POST {{BASE_URL}}/api/v1/evaluations
+Content-Type: application/json
+
+{
+  "transactionId": "TX-MULE-001",
+  "externalId": "MULE-001",
+  "customerId": "CUST-001",
+  "amount": "1000.00",
+  "currency": "ZAR",
+  "merchantId": "MULE-MERCHANT-001",
+  "merchantCategoryCode": "5411",
+  "country": "ZA",
+  "channel": "CARD_NOT_PRESENT",
+  "deviceId": "DEV-001",
+  "category": "TRANSFER"
+}
+
+### 2.3 Time Anomaly (Transaction outside habitual hours)
+### Should trigger TimeAnomalyRule if outside customer's habitual hours
+POST {{BASE_URL}}/api/v1/evaluations
+Content-Type: application/json
+
+{
+  "transactionId": "TX-TA-001",
+  "externalId": "TIME-ANOMALY-001",
+  "customerId": "CUST-001",
+  "amount": "500.00",
+  "currency": "ZAR",
+  "merchantId": "MER-001",
+  "merchantCategoryCode": "5812",
+  "country": "ZA",
+  "channel": "CARD_NOT_PRESENT",
+  "deviceId": "DEV-001",
+  "category": "TRANSFER"
+}

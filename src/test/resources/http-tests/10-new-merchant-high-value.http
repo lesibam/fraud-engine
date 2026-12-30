@@ -1,0 +1,24 @@
+### Rule 6: New-Merchant-High-Value (MEDIUM, 20 pts)
+### Tests first transaction with merchant above minAmount
+
+### With empty history: returns NotFired (authoring rule 4)
+### "Empty history → NotFired (authoring rule 4)"
+POST http://localhost:8080/api/v1/evaluations
+Content-Type: application/json
+
+{
+  "transactionId": "NMHV-001",
+  "externalId": "NMHV-001",
+  "customerId": "CUST-001",
+  "amount": "5000.00",
+  "currency": "ZAR",
+  "merchantId": "NEW-MERCHANT-001",
+  "merchantCategoryCode": "5812",
+  "country": "ZA",
+  "channel": "CARD_NOT_PRESENT",
+  "deviceId": "DEV-001",
+  "category": "TRANSFER"
+}
+
+### Conceptual: Would require customer history showing
+### this is the first transaction with this merchant above minAmount

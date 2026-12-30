@@ -1,0 +1,40 @@
+### Rule 4: Impossible-Travel (CRITICAL, 45 pts)
+### Tests country change from previous transaction within minTravelTime
+
+### With empty previous transaction: returns NotFired (no prior transaction)
+### Requires two transactions with different countries and close timestamps
+### Test: First transaction (no prior - should NotFired)
+POST http://localhost:8080/api/v1/evaluations
+Content-Type: application/json
+
+{
+  "transactionId": "IMP-TRAVEL-001",
+  "externalId": "IMP-TRAVEL-001",
+  "customerId": "CUST-001",
+  "amount": "100.00",
+  "currency": "ZAR",
+  "merchantId": "MER-001",
+  "merchantCategoryCode": "5812",
+  "country": "ZA",
+  "channel": "CARD_NOT_PRESENT",
+  "deviceId": "DEV-001",
+  "category": "TRANSFER"
+}
+
+### Test: Second transaction same country (should NotFired - same country)
+POST http://localhost:8080/api/v1/evaluations
+Content-Type: application/json
+
+{
+  "transactionId": "IMP-TRAVEL-002",
+  "externalId": "IMP-TRAVEL-002",
+  "customerId": "CUST-001",
+  "amount": "100.00",
+  "currency": "ZAR",
+  "merchantId": "MER-001",
+  "merchantCategoryCode": "5812",
+  "country": "ZA",
+  "channel": "CARD_NOT_PRESENT",
+  "deviceId": "DEV-001",
+  "category": "TRANSFER"
+}

@@ -10,8 +10,7 @@ public record FraudKafkaProperties(
         String outboundTopic,
         String dltSuffix,
         int concurrency,
-        Retry retry
-) {
+        Retry retry) {
     public FraudKafkaProperties {
         if (inboundTopic == null) inboundTopic = "fraud.transactions.categorized.v1";
         if (outboundTopic == null) outboundTopic = "fraud.flags.raised.v1";

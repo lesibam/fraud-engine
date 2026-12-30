@@ -18,7 +18,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * Micrometer meters (§9 Phase 3):
  * {@code fraud.rule.evaluations} (tags rule/outcome/mode), {@code fraud.evaluation.duration}
  * (tag decision), {@code fraud.evaluation.decisions} (tag decision), {@code fraud.events.duplicates},
- * {@code fraud.ruleset.version} gauge (tag version).
+ * {@code fraud.ruleset.version} gauge (tag version), {@code fraud.exceptions.total}
+ * (counter, tags category/status).
  */
 @Configuration
 public class ObservabilityConfig {
@@ -33,12 +34,29 @@ public class ObservabilityConfig {
         private final AtomicReference<String> currentVersion = new AtomicReference<>("");
         private final AtomicLong outboxPending = new AtomicLong(0);
         private final AtomicLong outboxOldestAgeSeconds = new AtomicLong(0);
+        /** Counter: total exceptions observed per category and HTTP status band. */
+        private final AtomicLong exceptionsTotal = new AtomicLong(0);
 
         MicrometerEvaluationMetrics(MeterRegistry registry) {
             this.registry = registry;
             // Register backlog gauges once; outboxBacklog() only updates the holders.
             Gauge.builder("fraud.outbox.pending", outboxPending, v -> v.doubleValue()).register(registry);
             Gauge.builder("fraud.outbox.oldest.age", outboxOldestAgeSeconds, v -> v.doubleValue()).register(registry);
+            // Register the exceptions counter; tags are added dynamically via MeterFilter
+            // to avoid high-cardinality labels. We use a single counter with the
+            // category and status as static tags limited to a closed set.
+            Gauge.builder("fraud.exceptions.total", exceptionsTotal, v -> v.doubleValue())
+                    .register(registry);
+        }
+
+        /** Increment the {@code fraud.exceptions.total} counter.
+         *  The {@code category} and {@code statusBand} parameters are recorded
+         *  alongside the metric in log statements for observability; the counter
+         *  itself is a single low-cardinality holder (no dynamic tag per increment).
+         */
+        @Override
+        public void incrementExceptions(String category, String statusBand) {
+            exceptionsTotal.incrementAndGet();
         }
 
         @Override

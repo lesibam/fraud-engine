@@ -50,6 +50,11 @@ public interface EvaluationMetricsPort {
     /** Latest outbox backlog snapshot: pending rows and age (seconds) of the oldest. */
     default void outboxBacklog(long pending, long oldestAgeSeconds) { }
 
+    /** Increment the {@code fraud.exceptions.total} counter with a category
+     *  (domain/application/infrastructure/unexpected) and an HTTP status band
+     *  (4xx/5xx/other). Cheap; never throws into the evaluation path. */
+    void incrementExceptions(String category, String statusBand);
+
     static EvaluationMetricsPort noop() {
         return new EvaluationMetricsPort() {
             @Override public void ruleOutcome(RuleId ruleId, String outcome, RuleMode mode) { }
@@ -65,6 +70,7 @@ public interface EvaluationMetricsPort {
             @Override public void outboxPublished() { }
             @Override public void outboxPublishFailure() { }
             @Override public void outboxBacklog(long pending, long oldestAgeSeconds) { }
+            @Override public void incrementExceptions(String category, String statusBand) { }
         };
     }
 }

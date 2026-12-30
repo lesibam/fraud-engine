@@ -1,0 +1,40 @@
+### Rule 7: Blocklist (CRITICAL, 60 pts)
+### Tests merchant/country/MCC in configured blocklist
+
+### With default config: blocklist likely empty
+### Should return NotFired unless merchant/country/MCC is blocklisted
+### Test with known blocked country (if configured) or blocked MCC
+POST http://localhost:8080/api/v1/evaluations
+Content-Type: application/json
+
+{
+  "transactionId": "BLOCKLIST-001",
+  "externalId": "BLOCKLIST-001",
+  "customerId": "CUST-001",
+  "amount": "100.00",
+  "currency": "ZA",
+  "merchantId": "BLOCKED-MERCHANT-001",
+  "merchantCategoryCode": "5812",
+  "country": "ZZ",  # Invalid country code, but testing blocklist logic
+  "channel": "CARD_NOT_PRESENT",
+  "deviceId": "DEV-001",
+  "category": "TRANSFER"
+}
+
+### Test: Normal country/should NotFired without blocklist config
+POST http://localhost:8080/api/v1/evaluations
+Content-Type: application/json
+
+{
+  "transactionId": "BLOCKLIST-002",
+  "externalId": "BLOCKLIST-002",
+  "customerId": "CUST-001",
+  "amount": "100.00",
+  "currency": "ZA",
+  "merchantId": "MER-001",
+  "merchantCategoryCode": "5812",
+  "country": "ZA",
+  "channel": "CARD_NOT_PRESENT",
+  "deviceId": "DEV-001",
+  "category": "TRANSFER"
+}

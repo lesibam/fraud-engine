@@ -1,0 +1,77 @@
+### Legitimate Transactions Test Suite
+### Test all: ./mvnw spring-boot:run then run these http requests
+
+# Base URL
+@BASE_URL = http://localhost:8080
+
+### 1.1 Valid Low-Risk Transaction
+POST {{BASE_URL}}/api/v1/evaluations
+Content-Type: application/json
+
+{
+  "transactionId": "TX-001",
+  "externalId": "EXT-001",
+  "customerId": "CUST-001",
+  "amount": "100.00",
+  "currency": "ZAR",
+  "merchantId": "MER-001",
+  "merchantCategoryCode": "5812",
+  "country": "ZA",
+  "channel": "CARD_NOT_PRESENT",
+  "deviceId": "DEV-001",
+  "category": "TRANSFER"
+}
+
+### 1.2 Valid Salary Payment
+POST {{BASE_URL}}/api/v1/evaluations
+Content-Type: application/json
+
+{
+  "transactionId": "TX-002",
+  "externalId": "SAL-001",
+  "customerId": "CUST-001",
+  "amount": "20000.00",
+  "currency": "ZAR",
+  "merchantId": "EMPLOYER-001",
+  "merchantCategoryCode": "5542",
+  "country": "ZA",
+  "channel": "RECURRING",
+  "deviceId": "DEV-001",
+  "category": "TRANSFER"
+}
+
+### 1.3 Valid Monthly Debit Order
+POST {{BASE_URL}}/api/v1/evaluations
+Content-Type: application/json
+
+{
+  "transactionId": "TX-003",
+  "externalId": "DEBIT-001",
+  "customerId": "CUST-001",
+  "amount": "500.00",
+  "currency": "ZAR",
+  "merchantId": "UTILITY-001",
+  "merchantCategoryCode": "4789",
+  "country": "ZA",
+  "channel": "RECURRING",
+  "deviceId": "DEV-001",
+  "category": "TRANSFER"
+}
+
+### 1.4 Legitimate High-Value Purchase (under threshold)
+POST {{BASE_URL}}/api/v1/evaluations
+Content-Type: application/json
+
+{
+  "transactionId": "TX-004",
+  "externalId": "HV-001",
+  "customerId": "CUST-001",
+  "amount": "5000.00",
+  "currency": "ZAR",
+  "merchantId": "MERCHANT-001",
+  "merchantCategoryCode": "5812",
+  "country": "ZA",
+  "channel": "CARD_NOT_PRESENT",
+  "deviceId": "DEV-001",
+  "category": "GOODS"
+}

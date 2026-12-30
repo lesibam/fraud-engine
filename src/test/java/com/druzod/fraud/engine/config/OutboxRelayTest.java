@@ -207,6 +207,7 @@ class OutboxRelayTest {
             @Override public void duplicateEvent() { }
             @Override public void rulesetVersion(String v) { }
             @Override public void outboxPublishFailure() { failures.incrementAndGet(); }
+            @Override public void incrementExceptions(String category, String statusBand) { }
         };
         var publisher = mock(FlagPublisherPort.class);
         mockPublish(publisher, (evaluation, firstAttempt) -> {

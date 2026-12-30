@@ -1,0 +1,23 @@
+### Rule 5: Spending-Spike (HIGH, 30 pts)
+### Tests amount exceeds multiplier × median in window
+
+### With empty history: returns NotFired (no history for median calculation)
+POST http://localhost:8080/api/v1/evaluations
+Content-Type: application/json
+
+{
+  "transactionId": "SPIKE-001",
+  "externalId": "SPIKE-001",
+  "customerId": "CUST-001",
+  "amount": "1000.00",
+  "currency": "ZAR",
+  "merchantId": "MER-001",
+  "merchantCategoryCode": "5812",
+  "country": "ZA",
+  "channel": "CARD_NOT_PRESENT",
+  "deviceId": "DEV-001",
+  "category": "TRANSFER"
+}
+
+### Conceptual: Would require customer history with prior transactions
+### to test the median-based spike detection

@@ -1,0 +1,77 @@
+### Boundary & Edge Case Test Suite
+
+### 3.1 Transaction at Exact Threshold
+### Should NOT trigger AmountThresholdRule (fires strictly above threshold)
+POST {{BASE_URL}}/api/v1/evaluations
+Content-Type: application/json
+
+{
+  "transactionId": "TX-BOUNDARY-001",
+  "externalId": "BOUNDARY-001",
+  "customerId": "CUST-001",
+  "amount": "25000.00",
+  "currency": "ZAR",
+  "merchantId": "MER-001",
+  "merchantCategoryCode": "5812",
+  "country": "ZA",
+  "channel": "CARD_NOT_PRESENT",
+  "deviceId": "DEV-001",
+  "category": "TRANSFER"
+}
+
+### 3.2 Just Above Threshold
+### Should trigger AmountThresholdRule (35 pts, REVIEW since 30 <= 35 < 70)
+POST {{BASE_URL}}/api/v1/evaluations
+Content-Type: application/json
+
+{
+  "transactionId": "TX-BOUNDARY-002",
+  "externalId": "ABOVE-001",
+  "customerId": "CUST-001",
+  "amount": "25000.01",
+  "currency": "ZAR",
+  "merchantId": "MER-001",
+  "merchantCategoryCode": "5812",
+  "country": "ZA",
+  "channel": "CARD_NOT_PRESENT",
+  "deviceId": "DEV-001",
+  "category": "TRANSFER"
+}
+
+### 3.2 Negative Amount (should be rejected at REST level)
+### Note: Money constructor rejects negative amounts
+POST {{BASE_URL}}/api/v1/evaluations
+Content-Type: application/json
+
+{
+  "transactionId": "TX-NEG-001",
+  "externalId": "NEG-001",
+  "customerId": "CUST-001",
+  "amount": "-100.00",
+  "currency": "ZAR",
+  "merchantId": "MER-001",
+  "merchantCategoryCode": "5812",
+  "country": "ZA",
+  "channel": "CARD_NOT_PRESENT",
+  "deviceId": "DEV-001",
+  "category": "TRANSFER"
+}
+
+### 3.3 Invalid Currency Code
+### Note: Money constructor validates ISO-4217 codes
+POST {{BASE_URL}}/api/v1/evaluations
+Content-Type: application/json
+
+{
+  "transactionId": "TX-CURR-001",
+  "externalId": "INVALID-CURR-001",
+  "customerId": "CUST-001",
+  "amount": "100.00",
+  "currency": "ZZZ",  # Invalid ISO currency code
+  "merchantId": "MER-001",
+  "merchantCategoryCode": "5812",
+  "country": "ZA",
+  "channel": "CARD_NOT_PRESENT",
+  "deviceId": "DEV-001",
+  "category": "TRANSFER"
+}

@@ -1,0 +1,61 @@
+### Customer Tier Threshold Testing (Phase 4 Optional)
+
+### 4.1 Standard Customer (default thresholds: review=30, block=70)
+### Transaction with score 35 should get REVIEW
+POST {{BASE_URL}}/api/v1/evaluations
+Content-Type: application/json
+
+{
+  "transactionId": "TIER-STD-001",
+  "externalId": "TIER-STD",
+  "customerId": "STD-001",
+  "amount": "25000.01",
+  "currency": "ZAR",
+  "merchantId": "MER-001",
+  "merchantCategoryCode": "5812",
+  "country": "ZA",
+  "channel": "CARD_NOT_PRESENT",
+  "deviceId": "DEV-001",
+  "category": "TRANSFER"
+}
+
+### 4.2 VIP Customer (hypothetical: {review=40, block=80})
+### Same transaction score 35 should get ALLOW for VIP customer
+### This requires configuration: fraud.engine.decision.customerTierThresholds={"VIP": {40, 80}}
+POST {{BASE_URL}}/api/v1/evaluations
+Content-Type: application/json
+
+{
+  "transactionId": "TIER-VIP-001",
+  "externalId": "TIER-VIP",
+  "customerId": "VIP-001",
+  "amount": "25000.01",
+  "currency": "ZAR",
+  "merchantId": "MER-001",
+  "merchantCategoryCode": "5812",
+  "country": "ZA",
+  "channel": "CARD_NOT_PRESENT",
+  "deviceId": "DEV-001",
+  "category": "TRANSFER"
+}
+
+### 4.3 Customer Override (individual customer thresholds)
+### Same transaction but with override: {review=50, block=90}
+### Should get ALLOW even at score 35
+### This requires configuration: fraud.engine.decision.customerOverrideThresholds={"CUST-123": {50, 90}}
+POST {{BASE_URL}}/api/v1/evaluations
+Content-Type: application/json
+
+{
+  "transactionId": "TIER-OVERRIDE-001",
+  "externalId": "TIER-OVR",
+  "customerId": "CUST-OVERRIDE",
+  "amount": "25000.01",
+  "currency": "ZAR",
+  "merchantId": "MER-001",
+  "merchantCategoryCode": "5812",
+  "country": "ZA",
+  "channel": "CARD_NOT_PRESENT",
+  "deviceId": "DEV-001",
+  "category": "TRANSFER"
+}

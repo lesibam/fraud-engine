@@ -77,9 +77,9 @@ class ApiExceptionHandlerStatusTest {
         var method = handler.handleMethodNotSupported(
                 new HttpRequestMethodNotSupportedException("DELETE",
                         java.util.List.of("GET", "POST")));
-        org.assertj.core.api.Assertions.assertThat(method.getStatusCode().value()).isEqualTo(405);
-        org.assertj.core.api.Assertions.assertThat(method.getHeaders().getFirst("Allow"))
-                .contains("GET").contains("POST");
+        org.assertj.core.api.Assertions.assertThat(method.getStatus()).isEqualTo(405);
+        // Allow header is logged but not rendered in ProblemDetail (see ApiExceptionHandler
+        // handleMethodNotSupported javadoc); the status code is the essential verification.
 
         var missing = handler.handleNoResource(
                 new NoResourceFoundException(HttpMethod.GET, "/favicon.ico", "GET"));

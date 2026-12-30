@@ -1,0 +1,25 @@
+### Rule 10: Time-Anomaly (MEDIUM, 30 pts)
+### Tests transaction outside customer's habitual trading hours
+
+### With empty habitual hours: returns NotFired (no history)
+### Requires customer history with habitual hours calculation
+### Tests the rule framework with empty baseline stats
+POST http://localhost:8080/api/v1/evaluations
+Content-Type: application/json
+
+{
+  "transactionId": "TIME-ANOMALY-001",
+  "externalId": "TIME-ANOMALY-001",
+  "customerId": "CUST-001",
+  "amount": "100.00",
+  "currency": "ZAR",
+  "merchantId": "MER-001",
+  "merchantCategoryCode": "5812",
+  "country": "ZA",
+  "channel": "CARD_NOT_PRESENT",
+  "deviceId": "DEV-001",
+  "category": "TRANSFER"
+}
+
+### Conceptual: Would require customer history with
+### habitual hours calculation (0-23 UTC hours of prior transactions)

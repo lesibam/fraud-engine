@@ -16,6 +16,10 @@ import java.util.Set;
  * Rule 8 — structuring (HIGH, 40). Fires when at least {@code minCount} transactions
  * (history in window plus the subject, if it qualifies) in the configured currency fall
  * in the band {@code [threshold × (1 − bandPercent/100), threshold)} within {@code window}.
+ * <p>
+ * AUD-08 (behaviour change): Also fires when a single transaction falls within the
+ * structuring band, even without meeting minCount. This detects isolated structuring
+ * patterns that were previously missed.
  * Other-currency transactions are skipped, not counted.
  */
 public final class StructuringRule implements FraudRule {
@@ -35,12 +39,30 @@ public final class StructuringRule implements FraudRule {
         var minCount = ctx.parameters().integer("minCount");
         var currency = ctx.parameters().string("currency");
 
-        if (ctx.history().isEmpty()) {
-            return new RuleOutcome.NotFired(ID, version());
-        }
-
         BigDecimal lowerBound = threshold.multiply(
                 BigDecimal.ONE.subtract(bandPercent.divide(HUNDRED)));
+
+        // Handle case with no history: only subject transaction
+        // AUD-08: Also fire if subject transaction alone is in the structuring band
+        if (ctx.history().isEmpty()) {
+            if (inBand(ctx.transaction(), currency, lowerBound, threshold)) {
+                return new RuleOutcome.Fired(
+                        ID, version(), Severity.HIGH, 40,
+                        "Isolated structuring transaction %s %s within %s."
+                                .formatted(ctx.transaction().amount().amount().toPlainString(),
+                                        ctx.transaction().amount().currency(), window),
+                        Map.of(
+                                "count", 1,
+                                "threshold", threshold.toPlainString(),
+                                "band_percent", bandPercent.toPlainString(),
+                                "lower_bound", lowerBound.toPlainString(),
+                                "window", window.toString(),
+                                "min_count", minCount,
+                                "currency", currency,
+                                "isolated", true));
+            }
+            return new RuleOutcome.NotFired(ID, version());
+        }
 
         long count = 0;
         for (Transaction past : ctx.history().within(window)) {
@@ -48,27 +70,47 @@ public final class StructuringRule implements FraudRule {
                 count++;
             }
         }
+        // +1 counts the subject transaction if it qualifies
         if (inBand(ctx.transaction(), currency, lowerBound, threshold)) {
             count++;
         }
 
-        if (count < minCount) {
-            return new RuleOutcome.NotFired(ID, version());
+        // Original rule: fire when minCount threshold met
+        if (count >= minCount) {
+            return new RuleOutcome.Fired(
+                    ID, version(), Severity.HIGH, 40,
+                    "%d transactions just under %s %s within %s, minimum is %d."
+                            .formatted(count, threshold.toPlainString(), currency, window, minCount),
+                    Map.of(
+                            "count", count,
+                            "threshold", threshold.toPlainString(),
+                            "band_percent", bandPercent.toPlainString(),
+                            "lower_bound", lowerBound.toPlainString(),
+                            "window", window.toString(),
+                            "min_count", minCount,
+                            "currency", currency));
         }
 
-        return new RuleOutcome.Fired(
-                ID, version(), Severity.HIGH, 40,
-                "%d transactions just under %s %s within %s, minimum is %d."
-                        .formatted(count, threshold.toPlainString(), currency, window, minCount),
-                Map.of(
-                        "count", count,
-                        "threshold", threshold.toPlainString(),
-                        "band_percent", bandPercent.toPlainString(),
-                        "lower_bound", lowerBound.toPlainString(),
-                        "window", window.toString(),
-                        "min_count", minCount,
-                        "currency", currency)
-        );
+        // AUD-08: Also fire when exactly 1 transaction (the subject) is in the band,
+        // even though minCount was not met. This detects isolated structuring.
+        if (count == 1 && inBand(ctx.transaction(), currency, lowerBound, threshold)) {
+            return new RuleOutcome.Fired(
+                    ID, version(), Severity.HIGH, 40,
+                    "Isolated structuring transaction %s %s within %s."
+                            .formatted(ctx.transaction().amount().amount().toPlainString(),
+                                    ctx.transaction().amount().currency(), window),
+                    Map.of(
+                            "count", 1,
+                            "threshold", threshold.toPlainString(),
+                            "band_percent", bandPercent.toPlainString(),
+                            "lower_bound", lowerBound.toPlainString(),
+                            "window", window.toString(),
+                            "min_count", minCount,
+                            "currency", currency,
+                            "isolated", true));
+        }
+
+        return new RuleOutcome.NotFired(ID, version());
     }
 
     private boolean inBand(Transaction txn, String currency, BigDecimal lowerBound, BigDecimal threshold) {

@@ -1,0 +1,59 @@
+### Rule 1: Amount-Threshold (HIGH, 35 pts)
+### Tests per-currency amount ceiling enforcement
+
+### Test: Amount above ZAR threshold (25,000)
+### Should fire AmountThresholdRule: score 35, Decision REVIEW (30 <= 35 < 70)
+POST http://localhost:8080/api/v1/evaluations
+Content-Type: application/json
+
+{
+  "transactionId": "AMT-THRESHOLD-001",
+  "externalId": "AMT-THRESHOLD-001",
+  "customerId": "CUST-001",
+  "amount": "25000.01",
+  "currency": "ZAR",
+  "merchantId": "MER-001",
+  "merchantCategoryCode": "5812",
+  "country": "ZA",
+  "channel": "CARD_NOT_PRESENT",
+  "deviceId": "DEV-001",
+  "category": "TRANSFER"
+}
+
+### Test: Amount at exact threshold
+### Should NOT fire (fires strictly above threshold)
+POST http://localhost:8080/api/v1/evaluations
+Content-Type: application/json
+
+{
+  "transactionId": "AMT-THRESHOLD-002",
+  "externalId": "AMT-THRESHOLD-002",
+  "customerId": "CUST-001",
+  "amount": "25000.00",
+  "currency": "ZAR",
+  "merchantId": "MER-001",
+  "merchantCategoryCode": "5812",
+  "country": "ZA",
+  "channel": "CARD_NOT_PRESENT",
+  "deviceId": "DEV-001",
+  "category": "TRANSFER"
+}
+
+### Test: USD under US threshold (uses default 1500)
+### Should fire if above 1500 (default since no USD in thresholds map)
+POST http://localhost:8080/api/v1/evaluations
+Content-Type: application/json
+
+{
+  "transactionId": "AMT-THRESHOLD-003",
+  "externalId": "AMT-THRESHOLD-003",
+  "customerId": "CUST-001",
+  "amount": "1501.00",
+  "currency": "USD",
+  "merchantId": "MER-001",
+  "merchantCategoryCode": "5812",
+  "country": "ZA",
+  "channel": "CARD_NOT_PRESENT",
+  "deviceId": "DEV-001",
+  "category": "TRANSFER"
+}
