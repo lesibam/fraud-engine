@@ -22,11 +22,21 @@ final class StubCustomerHistory implements CustomerHistory {
     private final List<Transaction> transactions;
     private final Instant subjectAt;
     private final String fallbackCurrency;
+    private final Set<Integer> habitualHours;
+    private final List<com.druzod.fraud.engine.domain.model.MerchantSenderRef> beneficiarySenders;
 
     StubCustomerHistory(Instant subjectAt, String fallbackCurrency, List<Transaction> transactions) {
+        this(subjectAt, fallbackCurrency, transactions, Set.of(), List.of());
+    }
+
+    StubCustomerHistory(Instant subjectAt, String fallbackCurrency, List<Transaction> transactions,
+                          Set<Integer> habitualHours,
+                          List<com.druzod.fraud.engine.domain.model.MerchantSenderRef> beneficiarySenders) {
         this.subjectAt = subjectAt;
         this.fallbackCurrency = fallbackCurrency;
         this.transactions = List.copyOf(transactions);
+        this.habitualHours = Set.copyOf(habitualHours);
+        this.beneficiarySenders = List.copyOf(beneficiarySenders);
     }
 
     static StubCustomerHistory empty(Instant subjectAt) {
@@ -36,6 +46,11 @@ final class StubCustomerHistory implements CustomerHistory {
     static StubCustomerHistory of(Instant subjectAt, Transaction... txns) {
         String currency = txns.length > 0 ? txns[0].amount().currency() : "ZAR";
         return new StubCustomerHistory(subjectAt, currency, List.of(txns));
+    }
+
+    static StubCustomerHistory withSignals(Instant subjectAt, Set<Integer> habitualHours,
+                                           List<com.druzod.fraud.engine.domain.model.MerchantSenderRef> senders) {
+        return new StubCustomerHistory(subjectAt, "ZAR", List.of(), habitualHours, senders);
     }
 
     @Override public List<Transaction> within(Duration window) {
@@ -53,7 +68,7 @@ final class StubCustomerHistory implements CustomerHistory {
         return within(window).stream()
                 .map(Transaction::amount)
                 .filter(m -> m.currency().equals(fallbackCurrency))
-                .reduce((a, b) -> a.plus(b))
+                .reduce(Money::plus)
                 .orElseGet(() -> new Money(BigDecimal.ZERO, fallbackCurrency));
     }
 
@@ -80,7 +95,11 @@ final class StubCustomerHistory implements CustomerHistory {
         return within(window).stream().map(Transaction::country).collect(Collectors.toSet());
     }
 
-    @Override public Set<Integer> habitualHours() { return Set.of(); }
+    @Override public Set<Integer> habitualHours() { return habitualHours; }
+
+    @Override public List<com.druzod.fraud.engine.domain.model.MerchantSenderRef> beneficiarySenders() {
+        return beneficiarySenders;
+    }
 
     @Override public boolean isEmpty() { return transactions.isEmpty(); }
 }
